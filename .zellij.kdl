@@ -1,0 +1,32 @@
+// Layout gerado por new-project
+// Projeto: fabricacli | Tipo: python | Shells: 4
+//
+// Para personalizar, edite: /home/jfgfilho/projects/fabricacli/.zellij.kdl
+
+layout {
+    pane split_direction="vertical" {
+        pane cwd="/home/jfgfilho/projects/fabricacli" {
+            name "main"
+            focus true
+            command "bash"
+            args "-lc" "cd /home/jfgfilho/projects/fabricacli && source ~/miniforge3/etc/profile.d/conda.sh && conda activate fabricacli && zsh"
+        }
+        pane cwd="/home/jfgfilho/projects/fabricacli" {
+            name "shell-2"
+            command "bash"
+            args "-lc" "cd /home/jfgfilho/projects/fabricacli && source ~/miniforge3/etc/profile.d/conda.sh && conda activate fabricacli && zsh"
+        }
+    }
+    pane split_direction="vertical" {
+        pane cwd="/home/jfgfilho/projects/fabricacli" {
+            name "shell-3"
+            command "bash"
+            args "-lc" "cd /home/jfgfilho/projects/fabricacli && source ~/miniforge3/etc/profile.d/conda.sh && conda activate fabricacli && zsh"
+        }
+        pane cwd="/home/jfgfilho/projects/fabricacli" {
+            name "shell-4"
+            command "bash"
+            args "-lc" "cd /home/jfgfilho/projects/fabricacli && source ~/miniforge3/etc/profile.d/conda.sh && conda activate fabricacli && zsh"
+        }
+    }
+}
