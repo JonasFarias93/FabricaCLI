@@ -1,0 +1,359 @@
+FabricaCLI — Especificação Técnica v2
+
+> Este documento consolida as decisões de arquitetura definidas na sessão de planejamento posterior à v1. Ele **não substitui** a especificação original — complementa e refina os pontos que evoluíram: distribuição, atualização automática, contrato de plugin e configuração por máquina.
+
+---
+
+## 📋 Sumário das decisões desta fase
+
+| Área | Decisão |
+|---|---|
+| Distribuição | Python portátil embutido dentro do próprio FabricaCLI |
+| Dependências | Ambiente único e compartilhado (não isolado por plugin) |
+| Versionamento de libs | Faixa mínima (`>=`) na maioria dos casos |
+| Atualização | Verificação automática + aplicação **manual** (botão "Atualizar Sistema") |
+| Conflito local vs. remoto | Git sempre vence (`reset --hard`) |
+| Rastreabilidade de update | Changelog detalhado, via `CHANGELOG.md` obrigatório |
+| Dados de trabalho (entrada/saída) | Fora do repositório Git, caminho definido por máquina |
+| Configuração | Separada em versionada (`config.json`) e local (`config.local.json`) |
+| Interface futura | TUI completa com Textual, inspirada no Zellij |
+
+---
+
+## 1. 📦 Distribuição e Empacotamento
+
+### Contexto de uso
+
+Uso interno, dentro da sala de configuração da equipe. Ambiente controlado — não é necessário resolver para TI hostil, antivírus corporativo ou distribuição pública. Ainda assim, o objetivo é **funcionar em uma máquina recém-formatada, sem Python e sem internet**, o que justifica embutir um Python portátil.
+
+### Estrutura de pastas final
+
+```text
+FABRICA/
+├── python/                    ← Python portátil embutido (versão fixa, ex: 3.12.x)
+├── main.py
+├── config.json                ← versionado (igual pra todos)
+├── config.local.json          ← NÃO versionado (.gitignore), por máquina
+├── requirements.txt           ← dependências base do núcleo
+├── CHANGELOG.md                ← obrigatório a cada mudança relevante
+├── core/
+│   ├── __init__.py
+│   ├── base_plugin.py
+│   ├── plugin_loader.py
+│   ├── markdown_viewer.py
+│   ├── updater.py
+│   └── utils.py
+└── plugins/
+    └── leitor_pdfs_x/
+        ├── __init__.py
+        ├── main.py
+        ├── README.md
+        ├── config.json         ← opcional, específico do plugin
+        └── requirements.txt    ← dependências EXTRAS do plugin (além do núcleo)
+
+dados/                          ← FORA do Git. Caminho definido em config.local.json
+└── leitor_pdfs_x/
+    ├── entrada/
+    └── saida/
+```
+
+### Por que Python embutido
+
+- Garante que o Fabrica roda mesmo em máquina sem Python instalado.
+- Windows possui uma versão **embeddable** oficial (zip pequeno, sem instalação, sem admin) — ideal para esse uso.
+- Linux normalmente já tem Python de fábrica; o embutido serve como garantia extra, não como dependência crítica.
+- Custo aceito: o pacote fica mais pesado. Decisão consciente em troca de garantia de funcionamento.
+
+### Ambiente único de dependências
+
+Uma única instalação de pacotes (`python/site-packages`) é compartilhada entre o núcleo e todos os plugins — em vez de um ambiente virtual isolado por plugin.
+
+- ✅ Mais simples de manter, mais leve em disco.
+- ⚠️ Risco de conflito de versão entre plugins — mitigado pela regra de versionamento abaixo.
+
+### Regra de versionamento de dependências
+
+Inspirado no que ferramentas como Docker Compose resolvem via imagens fixas — aqui alcançado via especificadores do `pip`, sem a necessidade de containers (que exigiriam Docker Engine instalado e privilégio de admin, contradizendo o requisito de "funcionar em qualquer máquina").
+
+- **Python**: versão fixa, definida pelo interpretador embutido em `python/`. Nenhum plugin escolhe versão própria.
+- **Dependências (núcleo e plugins)**: usar **faixa mínima** (`>=`) na maioria dos casos, evitando travamento excessivo (`==`) para reduzir conflitos entre plugins.
+- **Conflito real de versão**: se o `pip install` falhar durante a atualização, o erro deve ser exibido de forma clara no changelog (ex: `⚠️ Conflito de dependência: PluginX exige biblioteca_y<2.0, mas o núcleo já usa 2.1`), nunca falhar silenciosamente.
+
+---
+
+## 2. 🔄 Sistema de Atualização
+
+### Princípio
+
+Verificação **automática**, aplicação **manual**. O usuário decide quando atualizar — o sistema só avisa que há novidade.
+
+### Fluxo de verificação (a cada abertura)
+
+```text
+Abre o Fabrica
+   │
+   ▼
+Testa conexão (2s)
+   │
+   ├── Offline → segue direto pro menu, modo offline
+   │
+   └── Online → git fetch (só verifica, NÃO aplica nada)
+          │
+          ▼
+       Compara commit local vs. remoto
+          │
+          ├── Iguais → menu normal
+          │
+          └── Diferentes → menu mostra:
+                 "🔔 Atualização disponível — [4] Atualizar Sistema"
+```
+
+### Fluxo da ação "Atualizar Sistema"
+
+```text
+[4] Atualizar Sistema
+   │
+   ▼
+Guarda commit atual (git rev-parse HEAD) → "commit_antes"
+   │
+   ▼
+git fetch origin
+git reset --hard origin/main        ← Git sempre vence, sem perguntar
+   │
+   ▼
+Guarda novo commit → "commit_depois"
+   │
+   ▼
+git log commit_antes..commit_depois --oneline   → gera changelog
+Compara plugins/ antes/depois                    → detecta plugins novos/removidos
+   │
+   ▼
+Varre plugins/*/requirements.txt
+Junta numa lista única e roda pip install (ambiente único)
+   │
+   ▼
+Exibe changelog formatado (Rich): commits, plugins novos/removidos, libs instaladas
+   │
+   ▼
+Recarrega plugins (sem precisar reiniciar o programa)
+   │
+   ▼
+Volta ao menu principal, já atualizado
+```
+
+### Implicação aceita do `reset --hard`
+
+Qualquer arquivo criado ou editado localmente dentro da árvore versionada (fora de `.gitignore`) é **perdido** a cada atualização. Por isso, dados de trabalho (entrada/saída de plugins) e configuração por máquina **nunca** podem ficar dentro da árvore sincronizada pelo Git — ver seções 3 e 4.
+
+### Política de CHANGELOG.md
+
+Regra: nenhuma mudança relevante deve ir para o `main` sem uma entrada correspondente no `CHANGELOG.md`, no formato:
+
+```markdown
+## [Não lançado]
+- (mudanças em andamento, antes de subir pro main)
+
+## [1.2.0] - 2026-07-20
+### Adicionado
+- Novo plugin: Conferência de Estoque
+### Corrigido
+- Bug no README do plugin Processar NFs
+```
+
+> Por enquanto é uma disciplina pessoal (projeto de um único mantenedor). Evolução futura: reforçar com hook de Git (`pre-push`) que bloqueia o push se o `CHANGELOG.md` não foi atualizado.
+
+---
+
+## 3. 🔌 Contrato de Plugin (v2)
+
+### Descoberta automática (já implementada na v1)
+
+O `plugin_loader.py` varre `plugins/` a cada abertura do programa. Qualquer pasta nova com um `main.py` válido, herdando de `BasePlugin`, aparece automaticamente no menu — **sem alterar o núcleo**. Colar a pasta do plugin dentro de `plugins/` é suficiente.
+
+### BasePlugin estendido
+
+```python
+from abc import ABC, abstractmethod
+from pathlib import Path
+
+
+class BasePlugin(ABC):
+
+    @property
+    @abstractmethod
+    def nome(self) -> str: ...
+
+    @property
+    @abstractmethod
+    def descricao(self) -> str: ...
+
+    @property
+    @abstractmethod
+    def versao(self) -> str: ...
+
+    @property
+    def sistemas_suportados(self):
+        return ["windows", "linux"]
+
+    # --- Padrão 1: plugin de arquivo (entrada → saída) ---
+
+    @property
+    def pasta_entrada(self) -> Path:
+        """Pasta de entrada, FORA do repositório Git."""
+        return caminho_dados() / self.nome_pasta / "entrada"
+
+    @property
+    def pasta_saida(self) -> Path:
+        return caminho_dados() / self.nome_pasta / "saida"
+
+    @property
+    def extensoes_aceitas(self) -> list[str]:
+        """Extensões que o plugin processa. Vazio = qualquer uma."""
+        return []
+
+    def listar_arquivos_entrada(self) -> list[Path]:
+        return sorted(
+            f for f in self.pasta_entrada.glob("*")
+            if not self.extensoes_aceitas or f.suffix.lower() in self.extensoes_aceitas
+        )
+
+    # --- Padrão 2: plugin com opções antes de executar ---
+
+    @property
+    def opcoes_execucao(self) -> list[str]:
+        """Se não vazio, o núcleo mostra um sub-menu antes de executar()."""
+        return []
+
+    # --- Obrigatório em todo plugin ---
+
+    @abstractmethod
+    def executar(self, opcao: str | None = None): ...
+
+    def obter_caminho_readme(self) -> Path:
+        import sys
+        modulo = sys.modules[self.__class__.__module__]
+        return Path(modulo.__file__).parent / "README.md"
+```
+
+### Padrão 1 — Plugin de arquivo (entrada → saída)
+
+Exemplo: ler vários PDFs de uma pasta e devolver formatados em outra.
+
+```text
+dados/leitor_pdfs_x/entrada/   ← PDFs brutos
+dados/leitor_pdfs_x/saida/     ← PDFs processados
+```
+
+O plugin usa `self.listar_arquivos_entrada()` e `self.pasta_saida` — sem reescrever lógica de varredura de pasta em cada plugin.
+
+### Padrão 2 — Plugin com opções de execução
+
+Exemplo: coletor de MAC, que pode coletar MAC de rede ou de impressora.
+
+```python
+class ColetarMacPlugin(BasePlugin):
+
+    @property
+    def opcoes_execucao(self):
+        return ["MAC de rede", "MAC de impressora"]
+
+    def executar(self, opcao=None):
+        if opcao == "MAC de rede":
+            ...
+        elif opcao == "MAC de impressora":
+            ...
+```
+
+Se `opcoes_execucao` estiver vazio, o menu permanece `[1] Executar` direto (comportamento da v1). Se houver opções, o núcleo desenha o sub-menu automaticamente — nenhum plugin precisa montar seu próprio menu manualmente, preservando a padronização visual entre plugins.
+
+Um plugin pode combinar os dois padrões, usar apenas um, ou nenhum.
+
+### Estrutura de pastas de um plugin
+
+```text
+plugins/
+└── leitor_pdfs_x/
+    ├── __init__.py
+    ├── main.py
+    ├── README.md
+    ├── config.json          ← opcional
+    └── requirements.txt     ← dependências extras (ex: PyPDF2>=4.0,<5.0)
+```
+
+### Documentação obrigatória (README.md) — mantida da v1
+
+- Objetivo
+- Entradas necessárias
+- Saídas geradas
+- Tratamento de erros conhecidos
+- Dependências
+- Compatibilidade
+
+---
+
+## 4. ⚙️ Configuração: global vs. local
+
+Dois arquivos com papéis diferentes, para não perder configurações específicas de máquina a cada `reset --hard`:
+
+| Arquivo | Versionado no Git? | Contém |
+|---|---|---|
+| `config.json` | ✅ Sim | Configurações do projeto, iguais para todos |
+| `config.local.json` | ❌ Não (`.gitignore`) | Escolhas por máquina/técnico — ex: caminho da pasta `dados/` |
+
+### Fluxo de primeira execução
+
+```text
+Abre o Fabrica pela primeira vez nessa máquina
+   │
+   ▼
+Existe config.local.json?
+   │
+   ├── Não → Pergunta onde guardar a pasta dados/
+   │          (Enter = padrão: ao lado do repositório)
+   │          Salva a resposta em config.local.json
+   │
+   └── Sim → Lê o caminho salvo, segue direto
+```
+
+Isso permite que cada técnico organize suas pastas como preferir, sem depender de um caminho fixo no código nem perder a escolha a cada atualização.
+
+---
+
+## 5. 🖥️ Interface do Usuário — Direção Futura
+
+### Referência: Zellij
+
+Visual de referência: painéis com bordas, navegação fluida por teclado e mouse, barra de atalhos.
+
+### Framework escolhido: Textual
+
+Biblioteca Python (dos mesmos criadores do Rich, já usado no projeto) para construir TUIs completas — suporta mouse, teclado, painéis, abas, temas via CSS.
+
+### Conceitos-chave
+
+| Conceito | Papel | Equivalente no Fabrica |
+|---|---|---|
+| `App` | A aplicação inteira, controla o terminal | Substitui o loop principal do `main.py` |
+| `Screen` | Uma "página" completa, empilhável (push/pop) | Menu principal, tela de cada plugin |
+| `Widget` | Componentes visuais (botão, texto, lista) | Itens de menu, barra de progresso, manual |
+| CSS (`.tcss`) | Arquivo de estilo, separado do código | Cores, bordas, tema visual estilo Zellij |
+
+> Migração de arquitetura, não só de estilo: o `main.py` atual (`input()`/`print()`) precisará ser reestruturado como uma `App` com `Screens`. Fica para uma fase posterior, depois que o núcleo e o contrato de plugin estiverem estáveis.
+
+---
+
+## 6. 🚧 Decisões em aberto
+
+- **Repositório**: privado, no GitHub/GitLab (nuvem) — confirmado. Método de autenticação (SSH vs. Personal Access Token) ainda não decidido.
+- **Hook `pre-push`** para reforçar a política de `CHANGELOG.md` obrigatório — evolução futura, não bloqueia o início.
+- **Assinatura de código / distribuição fora da sala de configuração** — descartado por ora, cenário de uso é controlado.
+
+---
+
+## 7. 📈 O que muda em relação à v1
+
+- Contrato `BasePlugin` ganha `pasta_entrada`, `pasta_saida`, `extensoes_aceitas`, `opcoes_execucao`.
+- `core/updater.py` deixa de fazer `git pull` automático silencioso — passa a fazer `fetch` automático (só verifica) + `reset --hard` sob ação manual do usuário, com changelog.
+- Cada plugin ganha seu próprio `requirements.txt` opcional, instalado no ambiente único durante a atualização.
+- Configuração se divide em `config.json` (versionado) e `config.local.json` (não versionado).
+- Interface planejada para migrar de Rich (menu de texto) para Textual (TUI completa).

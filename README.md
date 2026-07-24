@@ -1,0 +1,72 @@
+# FabricaCLI
+
+> Plataforma modular para automação de tarefas técnicas, baseada em plugins, com atualização integrada e foco em simplicidade operacional.
+Desenvolvido pela **Equipe de Configuração da Fábrica de Farmácias (RD)**.
+
+---
+
+## Visão do Projeto
+
+O FabricaCLI é uma plataforma desenvolvida para centralizar ferramentas de automação utilizadas no dia a dia da equipe técnica.
+
+Seu objetivo é oferecer um ambiente único, padronizado e facilmente expansível, onde novas funcionalidades possam ser adicionadas como plugins independentes, sem necessidade de alterar o núcleo da aplicação.
+
+O projeto prioriza:
+
+- Arquitetura modular
+- Atualização simplificada
+- Facilidade de manutenção
+- Baixo atrito para criação de novos plugins
+
+---
+
+## Objetivos
+
+- Centralizar ferramentas técnicas em uma única aplicação.
+- Permitir expansão através de plugins independentes.
+- Funcionar em ambientes controlados sem depender de instalações complexas.
+- Manter um núcleo pequeno, estável e reutilizável.
+- Garantir rastreabilidade das mudanças através de documentação e versionamento.
+
+---
+
+## Estado Atual
+
+Versão em desenvolvimento:
+
+**0.1.0 — Foundation**
+
+Nesta etapa estão sendo definidos:
+
+- arquitetura do núcleo;
+- contrato dos plugins;
+- sistema de atualização;
+- estrutura de configuração;
+- documentação inicial.
+
+---
+
+## Estrutura da Documentação
+
+| Documento | Descrição |
+|-----------|-----------|
+| CHANGELOG.md | Histórico das versões |
+| docs/roadmap.md | Evolução planejada do projeto |
+| docs/adr/ | Registro das decisões arquiteturais |
+| docs/ | Documentação técnica do núcleo |
+
+---
+
+## Filosofia
+
+O FabricaCLI é desenvolvido seguindo um princípio simples:
+
+> **Arquitetura → Documentação → Código**
+
+Toda decisão arquitetural relevante é documentada antes de sua implementação.
+
+---
+
+## Licença
+
+Consulte o arquivo LICENSE.
