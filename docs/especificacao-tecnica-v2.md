@@ -317,6 +317,19 @@ Existe config.local.json?
 
 Isso permite que cada técnico organize suas pastas como preferir, sem depender de um caminho fixo no código nem perder a escolha a cada atualização.
 
+### Contrato do ConfigManager
+
+O acesso à configuração é encapsulado pelo `ConfigManager`, mantendo o isolamento entre a configuração global e a configuração de cada plugin.
+
+- **Configuração global (`ConfigManagerGlobal`)** — representa o `config.json` compartilhado pelo sistema. Ao salvar, relê o arquivo do disco e aplica somente as chaves alteradas durante a sessão, preservando alterações externas.
+- **Configuração local (`ConfigManagerLocal`)** — representa a configuração pertencente exclusivamente ao consumidor. Ao salvar, reescreve o arquivo completo.
+- **Isolamento** — plugins não acessam automaticamente a configuração global. Qualquer necessidade específica de uma informação global deve ser explicitamente repassada pela camada responsável pelo Hub.
+- **Chaves aninhadas** — são acessadas por notação com ponto, como `secao.subchave`.
+- **Chaves opcionais** — `obter(chave, padrao)` retorna o valor padrão quando a chave não existe.
+- **Chaves obrigatórias** — `obter_obrigatorio(chave)` lança `ConfigChaveAusenteError` quando a chave não existe.
+
+As duas implementações compartilham a lógica comum de carregamento, consulta e alteração por meio de uma classe base interna, enquanto mantêm políticas de persistência distintas por escopo.
+
 ---
 
 ## 5. 🖥️ Interface do Usuário — Direção Futura
