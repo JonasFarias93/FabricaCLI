@@ -144,10 +144,10 @@ class TestMontagem:
         assert localizar_git(raiz) == str(raiz / "git" / "cmd" / "git.exe")
 
     def test_branch_de_atualizacao_grava_config_local(self, tmp_path, origem, pip_registrado):
-        montar(tmp_path, origem, pip_registrado, gerar_zip=False, branch_atualizacao="dev")
+        montar(tmp_path, origem, pip_registrado, gerar_zip=False, branch="main", branch_atualizacao="main")
 
         config = json.loads((tmp_path / "dist" / "FabricaCLI-windows" / "config.local.json").read_text())
-        assert config == {"atualizacao": {"branch": "dev"}}
+        assert config == {"atualizacao": {"branch": "main"}}
 
     def test_gera_zip_com_tudo_dentro_de_fabricacli(self, tmp_path, origem, pip_registrado):
         arquivo = montar(tmp_path, origem, pip_registrado)
