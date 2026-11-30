@@ -14,7 +14,7 @@ from typing import Any
 class Escopo(str, Enum):
     """Define o escopo de uma configuração e, consequentemente, sua política de escrita."""
     GLOBAL = "global"  # config.json da raiz — compartilhada, escrita = patch
-    LOCAL = "local"     # config.json do plugin — exclusiva, escrita = reescrita total
+    PLUGIN = "plugin"   # config.json do plugin — exclusiva, escrita = reescrita total
 
 
 class ConfigError(Exception):
@@ -42,7 +42,7 @@ class ConfigManager(ABC):
               o arquivo inteiro — sempre aplica um patch com as chaves
               alteradas nesta sessão, preservando o resto do disco.
 
-    - LOCAL:  pertence a um único plugin. Escrita é reescrita completa,
+    - PLUGIN: pertence a um único plugin. Escrita é reescrita completa,
               já que o plugin é dono exclusivo desse arquivo.
 
     Um plugin nunca recebe acesso automático à config global. Verificações

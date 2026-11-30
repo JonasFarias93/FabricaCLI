@@ -1,5 +1,5 @@
 """
-Testes do ConfigManager: contrato, ConfigManagerLocal e ConfigManagerGlobal.
+Testes do ConfigManager: contrato, ConfigManagerPlugin e ConfigManagerGlobal.
 
 O teste mais crítico deste módulo é `test_global_preserva_chaves_externas`,
 que valida a promessa central do escopo GLOBAL: salvar() nunca deve apagar
@@ -10,7 +10,7 @@ salvar() deste processo.
 import pytest
 
 from core.config.global_ import ConfigManagerGlobal
-from core.config.local import ConfigManagerLocal
+from core.config.plugin import ConfigManagerPlugin
 from core.config_manager import ConfigChaveAusenteError
 
 
@@ -19,55 +19,55 @@ from core.config_manager import ConfigChaveAusenteError
 class TestObtencaoDeValores:
 
     def test_obter_retorna_padrao_quando_chave_nao_existe(self, caminho_config):
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
 
         assert manager.obter("inexistente", padrao="valor_padrao") == "valor_padrao"
 
     def test_obter_retorna_valor_quando_chave_existe(self, caminho_config, escrever_json):
         escrever_json(caminho_config, {"timeout": 5})
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
 
         assert manager.obter("timeout") == 5
 
     def test_obter_suporta_notacao_aninhada(self, caminho_config, escrever_json):
         escrever_json(caminho_config, {"interface": {"tema": "escuro"}})
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
 
         assert manager.obter("interface.tema") == "escuro"
 
     def test_obter_obrigatorio_lanca_erro_quando_ausente(self, caminho_config):
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
 
         with pytest.raises(ConfigChaveAusenteError):
             manager.obter_obrigatorio("chave_critica")
 
     def test_existe_retorna_false_para_chave_ausente(self, caminho_config):
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
 
         assert manager.existe("qualquer_coisa") is False
 
     def test_carregar_com_arquivo_ausente_nao_lanca_erro(self, tmp_path):
-        manager = ConfigManagerLocal(tmp_path / "nao_existe.json")
+        manager = ConfigManagerPlugin(tmp_path / "nao_existe.json")
         manager.carregar()  # não deve lançar
 
         assert manager.obter("qualquer_coisa") is None
 
 
-# --- ConfigManagerLocal: reescrita completa ---------------------------------
+# --- ConfigManagerPlugin: reescrita completa ---------------------------------
 
-class TestConfigManagerLocal:
+class TestConfigManagerPlugin:
 
     def test_salvar_sobrescreve_arquivo_inteiro(
         self, caminho_config, escrever_json, ler_json
     ):
         escrever_json(caminho_config, {"antigo": "valor", "modo": "rapido"})
 
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
         manager.definir("modo", "lento", persistir=False)
         manager.salvar()
@@ -85,7 +85,7 @@ class TestConfigManagerLocal:
     ):
         escrever_json(caminho_config, {"modo": "rapido"})
 
-        manager = ConfigManagerLocal(caminho_config)
+        manager = ConfigManagerPlugin(caminho_config)
         manager.carregar()
 
         # alguém edita o arquivo por fora DEPOIS do carregar()
@@ -95,7 +95,7 @@ class TestConfigManagerLocal:
         manager.salvar()
 
         dados_em_disco = ler_json(caminho_config)
-        # comportamento esperado e documentado para LOCAL: reescrita total,
+        # comportamento esperado e documentado para PLUGIN: reescrita total,
         # a chave "debug" adicionada por fora é perdida.
         assert "debug" not in dados_em_disco
 

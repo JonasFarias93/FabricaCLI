@@ -7,7 +7,7 @@ from core.config.base import _ConfigManagerBase
 from core.config_manager import Escopo
 
 
-class ConfigManagerLocal(_ConfigManagerBase):
+class ConfigManagerPlugin(_ConfigManagerBase):
     """
     Gerencia o config.json de um único plugin. O plugin é dono exclusivo
     desse arquivo, então salvar() sempre reescreve o conteúdo inteiro.
@@ -19,7 +19,7 @@ class ConfigManagerLocal(_ConfigManagerBase):
 
     @property
     def escopo(self) -> Escopo:
-        return Escopo.LOCAL
+        return Escopo.PLUGIN
 
     @property
     def caminho_arquivo(self) -> Path:

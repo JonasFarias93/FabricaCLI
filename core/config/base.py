@@ -1,5 +1,5 @@
 """
-Lógica compartilhada entre ConfigManagerGlobal e ConfigManagerLocal.
+Lógica compartilhada entre ConfigManagerGlobal e ConfigManagerPlugin.
 
 Concentra tudo que NÃO depende do escopo: leitura do disco, navegação
 de chaves aninhadas, obtenção de valores e rastreio de alterações.
@@ -8,7 +8,6 @@ ficam por conta de cada subclasse concreta.
 """
 
 import json
-from pathlib import Path
 from typing import Any
 
 from core.config_manager import (
