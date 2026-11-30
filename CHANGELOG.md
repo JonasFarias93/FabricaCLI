@@ -10,7 +10,7 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ## [Não lançado]
 
-## [v0.01] - Em validação
+## [v0.01] - 2026-11-30
 
 ### Adicionado
 
