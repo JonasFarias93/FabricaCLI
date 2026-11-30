@@ -141,6 +141,16 @@ Recarrega plugins (sem precisar reiniciar o programa)
 Volta ao menu principal, já atualizado
 ```
 
+### Detalhes da implementação (`core/updater.py`)
+
+- **`verificar()` nunca lança exceção.** Sem conexão, o resultado é `online=False`. Se o fetch falhar ou a pasta não for um repositório, o problema vai em `erro`. Em qualquer caso o Hub segue para o menu.
+- **Teste de conexão:** abre um socket TCP até o host do remoto (porta 443 para HTTPS, 22 para SSH, inclusive na sintaxe `git@host:repo`), com timeout padrão de 2s. Remoto em caminho local é tratado como online.
+- **Branch configurável:** padrão `main`, mas aceita `dev` para máquinas de teste.
+- **`atualizar()`:** uma falha de Git lança `AtualizacaoError` antes do `reset`, então nada é alterado. Falha do `pip` **não** desfaz a atualização: fica em `pip_ok`/`pip_saida` para ser exibida no changelog.
+- **Dependências:** junta o `requirements.txt` da raiz (núcleo) e o de cada plugin descoberto, sem duplicatas. Linhas de comentário e de opção (`-r`, `--index-url`...) são ignoradas.
+- O updater não recarrega os plugins: o Hub chama `PluginLoader.recarregar()` depois de exibir o resultado.
+- Os comandos Git rodam com `GIT_TERMINAL_PROMPT=0`, para nunca travar esperando senha.
+
 ### Implicação aceita do `reset --hard`
 
 Qualquer arquivo criado ou editado localmente dentro da árvore versionada (fora de `.gitignore`) é **perdido** a cada atualização. Por isso, dados de trabalho (entrada/saída de plugins) e configuração por máquina **nunca** podem ficar dentro da árvore sincronizada pelo Git — ver seções 3 e 4.

@@ -1,0 +1,306 @@
+"""
+Testes do Updater com repositórios Git reais e temporários (sem rede).
+
+Cenário montado pela fixture ``repos``:
+
+    remoto.git   ← repositório bare (faz o papel do GitHub)
+    instalacao/  ← clone usado pela máquina da sala de configuração
+    dev/         ← clone do mantenedor, que publica as novidades
+
+O pip é sempre simulado: nenhum pacote é instalado de verdade.
+"""
+
+import subprocess
+import textwrap
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from core.updater import (
+    AtualizacaoError,
+    Updater,
+    _host_e_porta,
+    checar_conexao_padrao,
+)
+
+PLUGIN = textwrap.dedent("""
+    from core.base_plugin import BasePlugin
+
+    class Plugin(BasePlugin):
+        nome = "{nome}"
+        descricao = "x"
+        versao = "1"
+        def executar(self, opcao=None): ...
+""")
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@dataclass
+class Repos:
+    remoto: Path
+    instalacao: Path
+    dev: Path
+
+    def publicar(self, arquivos: dict[str, str | None], mensagem: str) -> str:
+        """Escreve (ou remove, se None) arquivos no clone dev, commita e faz push."""
+        for caminho, conteudo in arquivos.items():
+            alvo = self.dev / caminho
+            if conteudo is None:
+                git(self.dev, "rm", "-rq", caminho)
+            else:
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                alvo.write_text(conteudo, encoding="utf-8")
+                git(self.dev, "add", caminho)
+        git(self.dev, "commit", "-qm", mensagem)
+        git(self.dev, "push", "-q", "origin", "main")
+        return git(self.dev, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def repos(tmp_path: Path, monkeypatch) -> Repos:
+    for var, valor in {
+        "GIT_AUTHOR_NAME": "Teste", "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "Teste", "GIT_COMMITTER_EMAIL": "t@t",
+        "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig_vazio"),
+    }.items():
+        monkeypatch.setenv(var, valor)
+
+    remoto = tmp_path / "remoto.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remoto)], check=True)
+
+    dev = tmp_path / "dev"
+    subprocess.run(["git", "clone", "-q", str(remoto), str(dev)], check=True)
+    git(dev, "checkout", "-qb", "main")
+    r = Repos(remoto, tmp_path / "instalacao", dev)
+    r.publicar({"main.py": "# fabrica\n", "plugins/base/main.py": PLUGIN.format(nome="Base")},
+               "chore: estrutura inicial")
+
+    subprocess.run(["git", "clone", "-q", str(remoto), str(r.instalacao)], check=True)
+    return r
+
+
+@pytest.fixture
+def pip_falso():
+    class PipFalso:
+        def __init__(self):
+            self.chamadas: list[list[str]] = []
+            self.resposta = (True, "Successfully installed")
+
+        def __call__(self, comando):
+            self.chamadas.append(comando)
+            return self.resposta
+    return PipFalso()
+
+
+@pytest.fixture
+def updater(repos, pip_falso) -> Updater:
+    return Updater(repos.instalacao, executar_pip=pip_falso)
+
+
+# --- verificar() ------------------------------------------------------------------
+
+class TestVerificar:
+
+    def test_sem_novidades(self, updater):
+        status = updater.verificar()
+
+        assert status.online is True
+        assert status.disponivel is False
+        assert status.erro is None
+        assert status.commit_local == status.commit_remoto
+
+    def test_detecta_atualizacao_sem_aplicar(self, repos, updater):
+        antes = git(repos.instalacao, "rev-parse", "HEAD")
+        novo = repos.publicar({"README.md": "novo"}, "docs: readme")
+
+        status = updater.verificar()
+
+        assert status.disponivel is True
+        assert status.commit_remoto == novo
+        assert git(repos.instalacao, "rev-parse", "HEAD") == antes  # nada aplicado
+        assert not (repos.instalacao / "README.md").exists()
+
+    def test_offline_segue_sem_erro_e_sem_fetch(self, repos):
+        repos.publicar({"README.md": "novo"}, "docs: readme")
+        updater = Updater(repos.instalacao, checar_conexao=lambda url, t: False)
+
+        status = updater.verificar()
+
+        assert status.online is False
+        assert status.disponivel is False
+        assert status.erro is None
+        # o fetch não aconteceu: a ref remota local continua no commit antigo
+        assert git(repos.instalacao, "rev-parse", "origin/main") == git(repos.instalacao, "rev-parse", "HEAD")
+
+    def test_checador_de_conexao_recebe_url_e_timeout(self, repos):
+        chamadas = []
+        updater = Updater(repos.instalacao, timeout_conexao=2.0,
+                          checar_conexao=lambda url, t: chamadas.append((url, t)) or True)
+
+        updater.verificar()
+
+        assert chamadas == [(str(repos.remoto), 2.0)]
+
+    def test_fetch_falhando_vira_erro_sem_excecao(self, repos):
+        git(repos.instalacao, "remote", "set-url", "origin", str(repos.remoto.parent / "nao_existe.git"))
+
+        status = Updater(repos.instalacao).verificar()
+
+        assert status.online is True
+        assert status.disponivel is False
+        assert "fetch" in status.erro
+
+    def test_pasta_que_nao_e_repositorio_vira_erro_sem_excecao(self, tmp_path):
+        status = Updater(tmp_path).verificar()
+
+        assert status.online is False
+        assert status.erro
+
+
+# --- atualizar() -------------------------------------------------------------------
+
+class TestAtualizar:
+
+    def test_aplica_e_gera_changelog_em_ordem(self, repos, updater):
+        repos.publicar({"a.txt": "1"}, "feat: primeira")
+        novo = repos.publicar({"b.txt": "2"}, "fix: segunda")
+
+        resultado = updater.atualizar()
+
+        assert resultado.houve_mudanca
+        assert resultado.commit_depois == novo
+        assert git(repos.instalacao, "rev-parse", "HEAD") == novo
+        assert [c.split(" ", 1)[1] for c in resultado.commits] == ["fix: segunda", "feat: primeira"]
+
+    def test_sem_novidades_nao_muda_nada(self, updater):
+        resultado = updater.atualizar()
+
+        assert not resultado.houve_mudanca
+        assert resultado.commits == []
+        assert resultado.plugins_novos == resultado.plugins_removidos == []
+
+    def test_git_sempre_vence_sobre_alteracoes_locais(self, repos, updater):
+        (repos.instalacao / "main.py").write_text("# editado na máquina\n")
+        repos.publicar({"README.md": "novo"}, "docs: readme")
+
+        updater.atualizar()
+
+        assert (repos.instalacao / "main.py").read_text() == "# fabrica\n"
+
+    def test_arquivos_ignorados_sobrevivem(self, repos, updater):
+        repos.publicar({".gitignore": "config.local.json\n"}, "chore: gitignore")
+        updater.atualizar()
+        local = repos.instalacao / "config.local.json"
+        local.write_text('{"dados": "D:/dados"}')
+        repos.publicar({"README.md": "novo"}, "docs: readme")
+
+        updater.atualizar()
+
+        assert local.read_text() == '{"dados": "D:/dados"}'
+
+    def test_detecta_plugins_novos_e_removidos(self, repos, updater):
+        repos.publicar({
+            "plugins/coletor_mac/main.py": PLUGIN.format(nome="Coletor"),
+            "plugins/base/main.py": None,
+        }, "feat: troca plugin")
+
+        resultado = updater.atualizar()
+
+        assert resultado.plugins_novos == ["coletor_mac"]
+        assert resultado.plugins_removidos == ["base"]
+
+    def test_falha_de_git_lanca_erro_e_nao_altera_nada(self, repos, updater):
+        antes = git(repos.instalacao, "rev-parse", "HEAD")
+        git(repos.instalacao, "remote", "set-url", "origin", str(repos.remoto.parent / "nao_existe.git"))
+
+        with pytest.raises(AtualizacaoError):
+            updater.atualizar()
+
+        assert git(repos.instalacao, "rev-parse", "HEAD") == antes
+
+    def test_branch_configuravel(self, repos, pip_falso):
+        git(repos.dev, "checkout", "-qb", "dev")
+        (repos.dev / "so_dev.txt").write_text("x")
+        git(repos.dev, "add", "so_dev.txt")
+        git(repos.dev, "commit", "-qm", "feat: só na dev")
+        git(repos.dev, "push", "-q", "origin", "dev")
+
+        resultado = Updater(repos.instalacao, branch="dev", executar_pip=pip_falso).atualizar()
+
+        assert (repos.instalacao / "so_dev.txt").exists()
+        assert [c.split(" ", 1)[1] for c in resultado.commits] == ["feat: só na dev"]
+
+
+# --- dependências -------------------------------------------------------------------
+
+class TestDependencias:
+
+    def test_junta_nucleo_e_plugins_sem_duplicatas(self, repos, updater, pip_falso):
+        repos.publicar({
+            "requirements.txt": "rich>=13\n# comentário\n\ntextual>=0.40  # TUI\n",
+            "plugins/base/requirements.txt": "PyPDF2>=4.0,<5.0\nrich>=13\n-r outro.txt\n",
+        }, "chore: deps")
+
+        resultado = updater.atualizar()
+
+        assert resultado.dependencias == ["rich>=13", "textual>=0.40", "PyPDF2>=4.0,<5.0"]
+        comando = pip_falso.chamadas[0]
+        assert comando[1:4] == ["-m", "pip", "install"]
+        assert comando[4:] == resultado.dependencias
+        assert resultado.pip_ok
+
+    def test_requirements_de_plugin_ignorado_nao_entra(self, repos, updater):
+        repos.publicar({"plugins/_rascunho/requirements.txt": "pacote_x\n",
+                        "plugins/_rascunho/main.py": "x = 1\n"}, "wip")
+
+        assert updater.atualizar().dependencias == []
+
+    def test_sem_dependencias_nao_chama_pip(self, repos, updater, pip_falso):
+        repos.publicar({"README.md": "x"}, "docs")
+
+        updater.atualizar()
+
+        assert pip_falso.chamadas == []
+
+    def test_falha_do_pip_e_reportada_e_nao_desfaz_atualizacao(self, repos, updater, pip_falso):
+        pip_falso.resposta = (False, "ERROR: Cannot install biblioteca_y<2.0")
+        novo = repos.publicar({"plugins/base/requirements.txt": "biblioteca_y<2.0\n"}, "deps")
+
+        resultado = updater.atualizar()
+
+        assert resultado.pip_ok is False
+        assert "biblioteca_y<2.0" in resultado.pip_saida
+        assert git(repos.instalacao, "rev-parse", "HEAD") == novo
+
+
+# --- teste de conexão ------------------------------------------------------------------
+
+class TestConexao:
+
+    @pytest.mark.parametrize("url, esperado", [
+        ("https://github.com/JonasFarias93/FabricaCLI.git", ("github.com", 443)),
+        ("http://gitlab.local:8080/repo.git", ("gitlab.local", 8080)),
+        ("git@github.com:JonasFarias93/FabricaCLI.git", ("github.com", 22)),
+        ("ssh://git@github.com:2222/repo.git", ("github.com", 2222)),
+        ("/home/usuario/remoto.git", (None, 0)),
+        ("C:\\repos\\remoto.git", (None, 0)),
+        ("file:///srv/remoto.git", (None, 0)),
+    ])
+    def test_extrai_host_e_porta(self, url, esperado):
+        assert _host_e_porta(url) == esperado
+
+    def test_remoto_local_e_considerado_online(self, tmp_path):
+        assert checar_conexao_padrao(str(tmp_path), 0.1) is True
+
+    def test_host_inacessivel_e_offline(self, monkeypatch):
+        def recusar(*args, **kwargs):
+            raise OSError("sem rede")
+        monkeypatch.setattr("core.updater.socket.create_connection", recusar)
+
+        assert checar_conexao_padrao("https://github.com/x/y.git", 0.1) is False
