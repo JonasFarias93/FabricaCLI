@@ -1,0 +1,266 @@
+"""
+Hub: orquestra o FabricaCLI.
+
+Responsabilidades:
+
+- primeira execução: pergunta onde fica a pasta ``dados/`` e salva no
+  ``config.local.json`` (escopo MAQUINA, ver ADR-0002);
+- carrega os plugins e verifica se há atualização disponível;
+- conduz os menus: principal, de cada plugin (com sub-menu de opções),
+  manual, erros de plugins e "Atualizar Sistema".
+
+O Hub não desenha nada diretamente: toda entrada e saída passa por uma
+``Interface``. A implementação de produção é ``InterfaceRich``; os testes usam
+uma interface simulada. A troca futura para Textual (especificação v2, seção 5)
+fica restrita à camada de interface.
+"""
+
+import traceback
+from pathlib import Path
+from typing import Protocol
+
+from core.base_plugin import BasePlugin
+from core.config import ConfigManagerGlobal, ConfigManagerMaquina
+from core.config_manager import ConfigError
+from core.plugin_loader import ErroPlugin, PluginLoader, ResultadoCarga
+from core.updater import (
+    AtualizacaoError,
+    ResultadoAtualizacao,
+    StatusAtualizacao,
+    Updater,
+)
+from core.utils import definir_caminho_dados
+
+ARQUIVO_CONFIG_GLOBAL = "config.json"
+ARQUIVO_CONFIG_MAQUINA = "config.local.json"
+CHAVE_CAMINHO_DADOS = "dados.caminho"
+
+OPCAO_ATUALIZAR = "A"
+OPCAO_ERROS = "E"
+OPCAO_SAIR = "S"
+OPCAO_MANUAL = "M"
+OPCAO_VOLTAR = "V"
+
+
+class Interface(Protocol):
+    def perguntar_caminho_dados(self, padrao: Path) -> str: ...
+    def escolher(self, titulo: str, opcoes: list[tuple[str, str]],
+                 cabecalho: list[str] | None = None) -> str: ...
+    def mensagem(self, texto: str, tipo: str = "info") -> None: ...
+    def confirmar(self, pergunta: str) -> bool: ...
+    def mostrar_markdown(self, texto: str) -> None: ...
+    def mostrar_resultado_atualizacao(self, resultado: ResultadoAtualizacao) -> None: ...
+    def mostrar_erros_plugins(self, erros: list[ErroPlugin]) -> None: ...
+    def pausar(self) -> None: ...
+
+
+class Hub:
+
+    def __init__(self, raiz: Path, ui: Interface, updater: Updater | None = None) -> None:
+        self.raiz = Path(raiz).resolve()
+        self.ui = ui
+        self.config = ConfigManagerGlobal(self.raiz / ARQUIVO_CONFIG_GLOBAL)
+        self.config_maquina = ConfigManagerMaquina(self.raiz / ARQUIVO_CONFIG_MAQUINA)
+        self.loader = PluginLoader(self.raiz / "plugins")
+        self.updater = updater
+        self.carga = ResultadoCarga()
+        self.status = StatusAtualizacao(online=False)
+
+    # --- ciclo de vida ------------------------------------------------------------
+
+    def executar(self) -> int:
+        """Ponto de entrada. Retorna o código de saída do processo."""
+        try:
+            self.inicializar()
+        except ConfigError as erro:
+            self.ui.mensagem(f"Configuração inválida: {erro}", "erro")
+            return 1
+        except KeyboardInterrupt:
+            return 0
+
+        try:
+            while self.menu_principal():
+                pass
+        except KeyboardInterrupt:
+            pass
+        self.ui.mensagem("Até logo!")
+        return 0
+
+    def inicializar(self) -> None:
+        self.config.carregar()
+        self.config_maquina.carregar()
+        self._configurar_pasta_dados()
+
+        if self.updater is None:
+            self.updater = Updater(
+                self.raiz,
+                remoto=self.config.obter("atualizacao.remoto", "origin"),
+                branch=self.config.obter("atualizacao.branch", "main"),
+            )
+
+        self.carga = self.loader.carregar()
+        self.status = self.updater.verificar()
+
+    # --- primeira execução ------------------------------------------------------------
+
+    def _configurar_pasta_dados(self) -> None:
+        salvo = self.config_maquina.obter(CHAVE_CAMINHO_DADOS)
+        if salvo and self._preparar_pasta(Path(salvo), avisar=True):
+            definir_caminho_dados(salvo)
+            return
+
+        padrao = self.raiz.parent / "dados"
+        while True:
+            resposta = self.ui.perguntar_caminho_dados(padrao).strip().strip('"')
+            escolhido = self._resolver_caminho(resposta, padrao)
+            if self._preparar_pasta(escolhido, avisar=True):
+                break
+
+        self.config_maquina.definir(CHAVE_CAMINHO_DADOS, str(escolhido))
+        definir_caminho_dados(escolhido)
+        self.ui.mensagem(f"Pasta de dados: {escolhido}", "sucesso")
+
+    def _resolver_caminho(self, resposta: str, padrao: Path) -> Path:
+        if not resposta:
+            return padrao.resolve()
+        caminho = Path(resposta).expanduser()
+        return (caminho if caminho.is_absolute() else self.raiz / caminho).resolve()
+
+    def _preparar_pasta(self, caminho: Path, avisar: bool) -> bool:
+        try:
+            caminho.mkdir(parents=True, exist_ok=True)
+            return True
+        except OSError as erro:
+            if avisar:
+                self.ui.mensagem(f"Não foi possível usar a pasta '{caminho}': {erro}", "erro")
+            return False
+
+    # --- menu principal -----------------------------------------------------------------
+
+    def menu_principal(self) -> bool:
+        """Mostra o menu principal e trata a escolha. Retorna False para sair."""
+        plugins = self.carga.plugins
+        opcoes = [(str(i), f"{p.nome} — {p.descricao}") for i, p in enumerate(plugins, 1)]
+
+        rotulo_atualizar = "Atualizar Sistema"
+        if self.status.disponivel:
+            rotulo_atualizar += "  🔔 atualização disponível"
+        opcoes.append((OPCAO_ATUALIZAR, rotulo_atualizar))
+        if self.carga.erros:
+            opcoes.append((OPCAO_ERROS, f"Plugins com erro ({len(self.carga.erros)})"))
+        opcoes.append((OPCAO_SAIR, "Sair"))
+
+        escolha = self.ui.escolher("FabricaCLI", opcoes, self._cabecalho_principal())
+
+        if escolha == OPCAO_SAIR:
+            return False
+        if escolha == OPCAO_ATUALIZAR:
+            return self.atualizar_sistema()
+        if escolha == OPCAO_ERROS:
+            self.ui.mostrar_erros_plugins(self.carga.erros)
+            self.ui.pausar()
+            return True
+
+        self.menu_plugin(plugins[int(escolha) - 1])
+        return True
+
+    def _cabecalho_principal(self) -> list[str]:
+        linhas = []
+        if self.status.disponivel:
+            linhas.append("🔔 Atualização disponível — use [A] Atualizar Sistema")
+        elif self.status.erro:
+            linhas.append(f"⚠️ Não foi possível verificar atualizações: {self.status.erro}")
+        elif not self.status.online:
+            linhas.append("Modo offline — verificação de atualização ignorada")
+        if not self.carga.plugins:
+            linhas.append("Nenhum plugin disponível. Adicione plugins em plugins/.")
+        if self.carga.incompativeis:
+            linhas.append(f"{len(self.carga.incompativeis)} plugin(s) oculto(s): incompatível(is) com este sistema")
+        return linhas
+
+    # --- menu do plugin ---------------------------------------------------------------------
+
+    def menu_plugin(self, plugin: BasePlugin) -> None:
+        while True:
+            if plugin.opcoes_execucao:
+                opcoes = [(str(i), o) for i, o in enumerate(plugin.opcoes_execucao, 1)]
+            else:
+                opcoes = [("1", "Executar")]
+            if plugin.obter_caminho_readme().is_file():
+                opcoes.append((OPCAO_MANUAL, "Ver manual"))
+            opcoes.append((OPCAO_VOLTAR, "Voltar"))
+
+            cabecalho = [plugin.descricao, f"Versão {plugin.versao}"]
+            if plugin.pasta_entrada.is_dir():
+                cabecalho += [f"Entrada: {plugin.pasta_entrada}", f"Saída:   {plugin.pasta_saida}"]
+
+            escolha = self.ui.escolher(plugin.nome, opcoes, cabecalho)
+
+            if escolha == OPCAO_VOLTAR:
+                return
+            if escolha == OPCAO_MANUAL:
+                self.ui.mostrar_markdown(plugin.obter_caminho_readme().read_text(encoding="utf-8"))
+                self.ui.pausar()
+                continue
+
+            opcao = plugin.opcoes_execucao[int(escolha) - 1] if plugin.opcoes_execucao else None
+            self.executar_plugin(plugin, opcao)
+
+    def executar_plugin(self, plugin: BasePlugin, opcao: str | None = None) -> bool:
+        """Executa um plugin isolando qualquer falha. Retorna True se concluiu sem erro."""
+        try:
+            plugin.preparar_pastas()
+            plugin.executar(opcao)
+        except KeyboardInterrupt:
+            self.ui.mensagem("Execução interrompida pelo usuário.", "aviso")
+            self.ui.pausar()
+            return False
+        except (Exception, SystemExit) as erro:  # noqa: BLE001 — falha do plugin não derruba o Hub
+            self.ui.mensagem(
+                f"O plugin '{plugin.nome}' falhou: {type(erro).__name__}: {erro}\n\n"
+                + traceback.format_exc(),
+                "erro",
+            )
+            self.ui.pausar()
+            return False
+
+        self.ui.mensagem(f"'{plugin.nome}' concluído.", "sucesso")
+        self.ui.pausar()
+        return True
+
+    # --- atualização -------------------------------------------------------------------------------
+
+    def atualizar_sistema(self) -> bool:
+        """Fluxo "Atualizar Sistema". Retorna False se o usuário optar por sair para reiniciar."""
+        if not self.ui.confirmar(
+            "O FabricaCLI será sincronizado com o repositório. Alterações locais em "
+            "arquivos versionados serão descartadas (seus dados e o config.local.json "
+            "são preservados). Continuar?"
+        ):
+            return True
+
+        try:
+            resultado = self.updater.atualizar()
+        except AtualizacaoError as erro:
+            self.ui.mensagem(f"A atualização falhou. Nada foi alterado.\n{erro}", "erro")
+            self.ui.pausar()
+            return True
+
+        self.ui.mostrar_resultado_atualizacao(resultado)
+        self.status = StatusAtualizacao(
+            online=True, commit_local=resultado.commit_depois, commit_remoto=resultado.commit_depois,
+        )
+        if resultado.houve_mudanca:
+            self.carga = self.loader.recarregar()
+
+        if resultado.requer_reinicio:
+            self.ui.mensagem(
+                "Esta atualização alterou o núcleo do FabricaCLI. "
+                "Reinicie o programa para aplicar todas as mudanças.",
+                "aviso",
+            )
+            if self.ui.confirmar("Sair agora para reiniciar?"):
+                return False
+
+        self.ui.pausar()
+        return True

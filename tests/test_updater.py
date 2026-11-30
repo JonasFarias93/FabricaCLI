@@ -304,3 +304,28 @@ class TestConexao:
         monkeypatch.setattr("core.updater.socket.create_connection", recusar)
 
         assert checar_conexao_padrao("https://github.com/x/y.git", 0.1) is False
+
+
+# --- reinício após mudança no núcleo -----------------------------------------------------
+
+class TestRequerReinicio:
+
+    def test_mudanca_so_em_plugins_e_docs_nao_requer_reinicio(self, repos, updater):
+        repos.publicar({"plugins/base/main.py": PLUGIN.format(nome="Base v2"),
+                        "README.md": "docs"}, "feat: plugin")
+
+        resultado = updater.atualizar()
+
+        assert sorted(resultado.arquivos_alterados) == ["README.md", "plugins/base/main.py"]
+        assert resultado.requer_reinicio is False
+
+    def test_mudanca_no_nucleo_requer_reinicio(self, repos, updater):
+        repos.publicar({"core/hub.py": "# novo\n"}, "feat: núcleo")
+
+        assert updater.atualizar().requer_reinicio is True
+
+    def test_sem_mudanca_nao_requer_reinicio(self, updater):
+        resultado = updater.atualizar()
+
+        assert resultado.arquivos_alterados == []
+        assert resultado.requer_reinicio is False

@@ -174,3 +174,23 @@ class TestConfigManagerGlobal:
         # quanto a chave externa preservada — não só o snapshot antigo.
         assert manager.obter("a") == 999
         assert manager.obter("b") == 2
+
+# --- ConfigManagerMaquina (config.local.json, ADR-0002) ----------------------
+
+class TestConfigManagerMaquina:
+
+    def test_escopo_e_maquina(self, caminho_config):
+        from core.config import ConfigManagerMaquina
+        from core.config_manager import Escopo
+
+        assert ConfigManagerMaquina(caminho_config).escopo is Escopo.MAQUINA
+
+    def test_salvar_reescreve_arquivo_completo(self, caminho_config, escrever_json, ler_json):
+        from core.config import ConfigManagerMaquina
+
+        manager = ConfigManagerMaquina(caminho_config)
+        manager.carregar()
+        escrever_json(caminho_config, {"externa": 1})  # alteração externa é descartada
+        manager.definir("dados.caminho", "D:/dados")
+
+        assert ler_json(caminho_config) == {"dados": {"caminho": "D:/dados"}}

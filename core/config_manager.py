@@ -15,6 +15,7 @@ class Escopo(str, Enum):
     """Define o escopo de uma configuração e, consequentemente, sua política de escrita."""
     GLOBAL = "global"  # config.json da raiz — compartilhada, escrita = patch
     PLUGIN = "plugin"   # config.json do plugin — exclusiva, escrita = reescrita total
+    MAQUINA = "maquina" # config.local.json — exclusiva da máquina, escrita = reescrita total
 
 
 class ConfigError(Exception):
@@ -44,6 +45,9 @@ class ConfigManager(ABC):
 
     - PLUGIN: pertence a um único plugin. Escrita é reescrita completa,
               já que o plugin é dono exclusivo desse arquivo.
+
+    - MAQUINA: config.local.json, não versionado, exclusivo da máquina.
+               Escrita é reescrita completa (ver ADR-0002).
 
     Um plugin nunca recebe acesso automático à config global. Verificações
     de infraestrutura (rede, segurança, sincronização) são responsabilidade

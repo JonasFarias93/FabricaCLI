@@ -22,6 +22,12 @@ O formato segue as recomendações de Keep a Changelog, adaptado às necessidade
 - Contrato `BasePlugin` v2 (`core/base_plugin.py`): identidade, pastas de trabalho fora do Git (`pasta_entrada`, `pasta_saida`, `preparar_pastas`, `listar_arquivos_entrada` com filtro por `extensoes_aceitas`), `opcoes_execucao` e `suporta_sistema_atual()`.
 - `core/plugin_loader.py`: descoberta automática de plugins, tolerante a falhas (erros isolados por plugin), filtro por sistema operacional e recarga sem reiniciar.
 - `core/updater.py`: verificação automática de atualização (teste de conexão + `git fetch`, sem aplicar) e atualização manual com `reset --hard`, changelog de commits, detecção de plugins novos/removidos e instalação das dependências do núcleo e dos plugins.
+- `main.py` e `core/hub.py`: ponto de entrada e orquestração, com primeira execução (pasta `dados/` salva no `config.local.json`), menu principal, menu de plugin com sub-menu de opções e manual, lista de plugins com erro e fluxo "Atualizar Sistema" com recarga de plugins e aviso de reinício.
+- `core/interface_rich.py`: interface de terminal com Rich, isolada do Hub.
+- `ConfigManagerMaquina` / `Escopo.MAQUINA` para o `config.local.json` (ADR-0002).
+- `ResultadoAtualizacao.arquivos_alterados` e `requer_reinicio`.
+- `config.json` com as configurações de atualização (`remoto`, `branch`), `requirements.txt` do núcleo (`rich>=13`) e `plugins/README.md`.
+- Teste de ponta a ponta executando `main.py` com a interface real.
 - `core/utils.py`: `definir_caminho_dados()` / `caminho_dados()` para registrar a pasta de dados de trabalho, e `sistema_atual()`.
 
 ### Alterado

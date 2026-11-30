@@ -362,6 +362,16 @@ As duas implementações compartilham a lógica comum de carregamento, consulta 
 
 ---
 
+## 4.1 🧭 Hub e interface atual (`main.py`, `core/hub.py`, `core/interface_rich.py`)
+
+- **`main.py`** só monta o `Hub` com a `InterfaceRich`. Ele funciona mesmo quando aberto a partir de outra pasta (por exemplo, por um atalho).
+- **Separação lógica × tela:** o `Hub` não imprime nada. Toda entrada e saída passa pelo protocolo `Interface`, e a migração para Textual (seção 5) troca só essa camada.
+- **Primeira execução:** sem `dados.caminho` no `config.local.json`, o Hub pergunta o caminho. Enter usa o padrão `../dados`, ao lado do repositório; um caminho relativo é resolvido a partir da raiz; aspas coladas do Windows são aceitas. Se a pasta não puder ser criada, a pergunta se repete. Se a pasta salva tiver sido apagada, é recriada.
+- **`config.json` (global):** `atualizacao.remoto` (padrão `origin`) e `atualizacao.branch` (padrão `main`).
+- **Menu principal:** plugins numerados, `[A] Atualizar Sistema` (com 🔔 quando há novidade), `[E] Plugins com erro` (só quando há erros) e `[S] Sair`. O cabeçalho mostra o aviso de atualização, o modo offline ou o erro de verificação, e quantos plugins estão ocultos por incompatibilidade.
+- **Menu do plugin:** `[1] Executar` ou os itens de `opcoes_execucao`, `[M] Ver manual` (só com `README.md`) e `[V] Voltar`. Antes de executar, o Hub chama `preparar_pastas()`. Exceção, `sys.exit()` ou Ctrl+C dentro do plugin voltam ao menu com a mensagem e o traceback.
+- **Atualizar Sistema:** pede confirmação e exibe o resultado (commits, plugins novos e removidos, dependências e saída do pip em caso de falha). Depois recarrega os plugins. Se a atualização mexeu em código do núcleo (`.py` fora de `plugins/`), avisa e oferece sair para reiniciar.
+
 ## 5. 🖥️ Interface do Usuário — Direção Futura
 
 ### Referência: Zellij

@@ -52,13 +52,23 @@ class ResultadoAtualizacao:
     commits: list[str] = field(default_factory=list)
     plugins_novos: list[str] = field(default_factory=list)
     plugins_removidos: list[str] = field(default_factory=list)
+    arquivos_alterados: list[str] = field(default_factory=list)
     dependencias: list[str] = field(default_factory=list)
     pip_ok: bool = True
     pip_saida: str = ""
+    pasta_plugins: str = "plugins"
 
     @property
     def houve_mudanca(self) -> bool:
         return self.commit_antes != self.commit_depois
+
+    @property
+    def requer_reinicio(self) -> bool:
+        """True se mudou código do núcleo (fora de plugins/), que só é aplicado ao reiniciar."""
+        return any(
+            a.endswith(".py") and not a.startswith(f"{self.pasta_plugins}/")
+            for a in self.arquivos_alterados
+        )
 
 
 # (comando pip completo) -> (sucesso, saída combinada)
@@ -166,6 +176,8 @@ class Updater:
             commits=self._commits_entre(commit_antes, commit_depois),
             plugins_novos=sorted(plugins_depois - plugins_antes),
             plugins_removidos=sorted(plugins_antes - plugins_depois),
+            arquivos_alterados=self._arquivos_entre(commit_antes, commit_depois),
+            pasta_plugins=self.pasta_plugins.relative_to(self.raiz_repo).as_posix(),
             dependencias=self.coletar_dependencias(),
         )
 
@@ -199,6 +211,12 @@ class Updater:
         if antes == depois:
             return []
         saida = self._git("log", "--oneline", "--no-decorate", f"{antes}..{depois}")
+        return saida.splitlines()
+
+    def _arquivos_entre(self, antes: str, depois: str) -> list[str]:
+        if antes == depois:
+            return []
+        saida = self._git("diff", "--name-only", antes, depois)
         return saida.splitlines()
 
     def _git(self, *args: str) -> str:

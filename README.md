@@ -46,6 +46,24 @@ Nesta etapa estão sendo definidos:
 
 ---
 
+## Como executar
+
+```bash
+conda env create -f environment.yml   # primeira vez
+conda activate fabricacli
+python main.py
+```
+
+Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`.
+
+Testes:
+
+```bash
+python -m pytest
+```
+
+---
+
 ## Estrutura da Documentação
 
 | Documento | Descrição |
@@ -53,6 +71,7 @@ Nesta etapa estão sendo definidos:
 | CHANGELOG.md | Histórico das versões |
 | docs/roadmap.md | Evolução planejada do projeto |
 | docs/adr/ | Registro das decisões arquiteturais |
+| plugins/README.md | Como criar um plugin |
 | docs/ | Documentação técnica do núcleo |
 
 ---
