@@ -12,6 +12,15 @@ Confirmar, numa instalação independente, que o FabricaCLI:
 
 > Pela especificação v2 (seção 2), a verificação é automática e a aplicação é manual. Os dois comportamentos são validados separadamente: o item 1 é o cenário B e o item 2 é o cenário C.
 
+## Rodadas
+
+| Rodada | Onde | O que valida a mais |
+|---|---|---|
+| 1 | Mesmo computador do desenvolvimento, cópia em outra pasta do HD | Independência das instalações, identificação (pasta/commit/origem), detecção, aplicação manual e carregamento do plugin pela cópia |
+| 2 | Outro computador | Credenciais Git e condições reais de uma máquina da operação |
+
+Na rodada 1, abra a cópia sempre a partir de uma pasta neutra, **nunca** de dentro da pasta de desenvolvimento. Na rodada 2, o plugin de teste já estará no repositório: publique uma nova versão dele (por exemplo, `versao = "1.0.1"`) no passo 4.
+
 ## Pré-requisitos na máquina de teste
 
 - Git instalado e com acesso ao repositório: o Git Credential Manager já autenticado para HTTPS, ou chave SSH configurada. O updater roda com `GIT_TERMINAL_PROMPT=0`, então **não pergunta senha**: sem credencial salva, a verificação falha e aparece como aviso no menu.
@@ -132,12 +141,14 @@ class TesteAtualizacao(BasePlugin):
 
 ## Resultado
 
-| Cenário | Resultado | Observações |
-|---|---|---|
-| A — instalação independente | | |
-| B — detecção automática | | |
-| C — atualização manual | | |
-| Borda — offline | | |
-| Borda — alteração local | | |
+| Cenário | Rodada 1 (mesmo computador) | Rodada 2 (outro computador) | Observações |
+|---|---|---|---|
+| A — instalação independente | | | |
+| B — detecção automática | | | |
+| C — atualização manual | | | |
+| Borda — offline | | | |
+| Borda — alteração local | | | |
 
-Validado por: ________ Data: ________
+Rodada 1 — validado por: ________ Data: ________ Commits: `______` → `______`
+
+Rodada 2 — validado por: ________ Data: ________ Commits: `______` → `______`
