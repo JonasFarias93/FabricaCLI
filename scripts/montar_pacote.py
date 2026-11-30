@@ -130,6 +130,12 @@ def eh_windows() -> bool:
     return os.name == "nt"
 
 
+def pip_disponivel() -> bool:
+    """O Python que roda o script precisa de pip para instalar as dependências no pacote."""
+    proc = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True, text=True)
+    return proc.returncode == 0
+
+
 # --- etapas -----------------------------------------------------------------------
 
 def obter_componente(comp: Componente, cache: Path, baixar: Baixador) -> Path:
@@ -308,6 +314,12 @@ def montar(
             f"--branch-atualizacao '{branch_atualizacao}' diferente de --branch '{branch}': a instalação "
             "ficaria numa branch e atualizaria de outra, e o updater bloqueia isso. Use o mesmo valor "
             f"nas duas opções (ex.: --branch {branch_atualizacao} --branch-atualizacao {branch_atualizacao})."
+        )
+
+    if not pip_disponivel():
+        raise MontagemError(
+            f"O Python que está rodando este script ({sys.executable}) não tem pip.\n"
+            "Rode o script com o ambiente de desenvolvimento ativo: conda activate fabricacli"
         )
 
     python = python or plataforma.python

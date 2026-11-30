@@ -10,6 +10,7 @@ No clone de desenvolvimento (WSL), na `dev` atualizada:
 
 ```bash
 git pull
+conda activate fabricacli
 python scripts/montar_pacote.py --plataforma linux --branch dev --branch-atualizacao dev --saida ~/fabrica-teste
 mkdir -p ~/fabrica-teste/inst && tar xzf ~/fabrica-teste/FabricaCLI-*-linux.tar.gz -C ~/fabrica-teste/inst
 cd /tmp && ~/fabrica-teste/inst/FabricaCLI/FabricaCLI.sh

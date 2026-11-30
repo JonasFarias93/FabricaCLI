@@ -236,6 +236,14 @@ class TestSegurancaERepeticao:
             montar(tmp_path, origem, pip_registrado, branch="main", branch_atualizacao="dev")
         assert origem["baixados"] == []  # recusado antes de qualquer download
 
+    def test_python_sem_pip_e_recusado_antes_de_baixar(self, tmp_path, origem, pip_registrado, monkeypatch):
+        monkeypatch.setattr(mp, "pip_disponivel", lambda: False)
+
+        with pytest.raises(mp.MontagemError, match="conda activate fabricacli"):
+            montar(tmp_path, origem, pip_registrado)
+        assert origem["baixados"] == []
+        assert not (tmp_path / "dist" / "_cache").exists()
+
     def test_falha_do_pip_interrompe_a_montagem(self, tmp_path, origem):
         def executar(comando):
             if comando[1:3] == ["-m", "pip"]:

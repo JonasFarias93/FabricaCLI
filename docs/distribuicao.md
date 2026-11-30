@@ -37,7 +37,7 @@ Nos dois sistemas: não precisa de administrador, e sem internet o programa abre
 
 ## Gerar os pacotes (quem publica)
 
-Requisitos: internet, Git e Python 3.10+ com pip (o ambiente Conda de desenvolvimento serve). **O pacote Linux precisa ser gerado no Linux ou no WSL**, porque o Windows não preserva os links simbólicos e as permissões de execução. No Windows, o script gera só o pacote Windows.
+Requisitos: internet, Git e Python 3.10+ com pip. Use o ambiente de desenvolvimento: `conda activate fabricacli`. O `python3` do sistema costuma não ter pip, e o script avisa antes de começar. **O pacote Linux precisa ser gerado no Linux ou no WSL**, porque o Windows não preserva os links simbólicos e as permissões de execução. No Windows, o script gera só o pacote Windows.
 
 ```bash
 # produção (branch main), Windows e Linux
