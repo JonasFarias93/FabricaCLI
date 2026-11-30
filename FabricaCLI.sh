@@ -5,9 +5,16 @@
 RAIZ="$(cd "$(dirname "$0")" && pwd)"
 PYTHON="$RAIZ/python/bin/python3"
 
-if [ ! -x "$PYTHON" ]; then
+if [ ! -f "$PYTHON" ]; then
     echo "[FabricaCLI] Python embutido não encontrado em \"$RAIZ/python/\"." >&2
     echo "Esta pasta não veio do pacote de instalação. Veja docs/distribuicao.md" >&2
+    exit 1
+fi
+
+if [ ! -x "$PYTHON" ]; then
+    echo "[FabricaCLI] O Python embutido existe, mas não pode ser executado." >&2
+    echo "O pendrive provavelmente foi montado com 'noexec'. Monte de novo permitindo execução:" >&2
+    echo "    sudo mount -o remount,exec \"\$(df --output=target \"$RAIZ\" | tail -1)\"" >&2
     exit 1
 fi
 

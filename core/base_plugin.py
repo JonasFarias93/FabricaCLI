@@ -5,7 +5,9 @@ Todo plugin do FabricaCLI herda de ``BasePlugin``. O contrato define:
 
 - identidade obrigatória: ``nome``, ``descricao``, ``versao`` e ``executar()``;
 - Padrão 1 (entrada → saída): pastas de trabalho FORA do Git, filtro por extensão;
-- Padrão 2 (opções): ``opcoes_execucao``, com sub-menu desenhado pelo núcleo.
+- Padrão 2 (opções): ``opcoes_execucao``, com sub-menu desenhado pelo núcleo;
+- interface com o usuário: ``self.ui`` (ADR-0005), entregue pelo Hub antes de
+  ``executar()``, para menus, perguntas e mensagens com a aparência do FabricaCLI.
 
 Um plugin pode usar os dois padrões, apenas um ou nenhum.
 Ver especificação técnica v2, seção 3.
@@ -15,7 +17,12 @@ import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+from core.interface import InterfacePlugin
 from core.utils import caminho_dados, sistema_atual
+
+
+class InterfaceNaoDefinidaError(RuntimeError):
+    """O plugin usou self.ui antes de o Hub entregar a interface."""
 
 
 class BasePlugin(ABC):
@@ -96,6 +103,23 @@ class BasePlugin(ABC):
     def opcoes_execucao(self) -> list[str]:
         """Se não estiver vazio, o núcleo mostra um sub-menu antes de chamar executar()."""
         return []
+
+    # --- Interface com o usuário (ADR-0005) ------------------------------------
+
+    _ui: InterfacePlugin | None = None
+
+    @property
+    def ui(self) -> InterfacePlugin:
+        """Interface do FabricaCLI: escolher, mensagem, confirmar, mostrar_texto, pausar..."""
+        if self._ui is None:
+            raise InterfaceNaoDefinidaError(
+                "A interface ainda não foi entregue ao plugin. O Hub chama "
+                "definir_interface() antes de executar()."
+            )
+        return self._ui
+
+    def definir_interface(self, ui: InterfacePlugin) -> None:
+        self._ui = ui
 
     # --- Execução (obrigatório) ------------------------------------------------
 

@@ -225,6 +225,53 @@ def instalar_python(plataforma: Plataforma, arquivo: Path, raiz: Path) -> None:
     extrair(arquivo, raiz)  # o tar do python-build-standalone já traz a pasta python/
     if not (raiz / "python" / "bin" / "python3").exists():
         raise MontagemError(f"{arquivo.name} não contém python/bin/python3.")
+    preparar_para_pendrive(raiz / "python")
+
+
+# Pastas do Python portátil que não são usadas para rodar o FabricaCLI. A share/terminfo
+# tem centenas de links e nomes que só diferem por maiúsculas (colidem em FAT/exFAT).
+PASTAS_DISPENSAVEIS_LINUX = ("share", "include")
+
+
+def preparar_para_pendrive(pasta_python: Path) -> None:
+    """
+    Deixa o Python portátil copiável para pendrive (FAT32/exFAT), que não guarda links
+    simbólicos: remove pastas dispensáveis e troca cada link restante por uma cópia real.
+    """
+    for nome in PASTAS_DISPENSAVEIS_LINUX:
+        alvo = pasta_python / nome
+        if alvo.is_dir() and not alvo.is_symlink():
+            shutil.rmtree(alvo)
+
+    links = sorted((p for p in pasta_python.rglob("*") if p.is_symlink()), key=lambda p: len(p.parts))
+    for link in reversed(links):  # mais profundos primeiro
+        destino = link.resolve()
+        if not destino.exists():
+            link.unlink()  # link quebrado: nada a copiar
+            continue
+        link.unlink()
+        if destino.is_dir():
+            shutil.copytree(destino, link, symlinks=False)
+        else:
+            shutil.copy2(destino, link)
+    log(f"Python preparado para pendrive: {len(links)} link(s) substituído(s) por cópias.")
+
+
+def verificar_nomes_para_pendrive(raiz: Path) -> None:
+    """Recusa nomes que só diferem por maiúsculas/minúsculas: colidem em FAT, exFAT e NTFS."""
+    vistos: dict[str, Path] = {}
+    colisoes = []
+    for caminho in raiz.rglob("*"):
+        chave = str(caminho.relative_to(raiz)).lower()
+        if chave in vistos:
+            colisoes.append(f"{vistos[chave].relative_to(raiz)} × {caminho.relative_to(raiz)}")
+        else:
+            vistos[chave] = caminho
+    if colisoes:
+        raise MontagemError(
+            "Arquivos com nomes que só diferem por maiúsculas/minúsculas (colidem em pendrive):\n  "
+            + "\n  ".join(colisoes[:10])
+        )
 
 
 def versao_curta(versao: str) -> str:
@@ -263,7 +310,7 @@ def compactar_zip(pasta: Path, arquivo: Path) -> None:
 
 
 def compactar_tar(pasta: Path, arquivo: Path) -> None:
-    """tar.gz preserva permissões de execução e links simbólicos (necessários no Linux)."""
+    """tar.gz preserva as permissões de execução (o Python portátil já vem sem links simbólicos)."""
     def anonimizar(info: tarfile.TarInfo) -> tarfile.TarInfo:
         info.uid = info.gid = 0
         info.uname = info.gname = ""
@@ -358,10 +405,9 @@ def montar(
         if repo_pacote != repo:
             executar(["git", "-C", str(raiz), "remote", "set-url", "origin", repo_pacote])
             log(f"Pacote vai se atualizar por HTTPS: {repo_pacote}")
-        if plataforma.nome == "windows":
-            # NTFS não guarda o bit de execução: sem isso, arquivos executáveis do
-            # repositório apareceriam como modificados no Windows.
-            executar(["git", "-C", str(raiz), "config", "core.filemode", "false"])
+        # NTFS, FAT32 e exFAT (pendrive) não guardam o bit de execução: sem isso,
+        # arquivos executáveis do repositório apareceriam como modificados.
+        executar(["git", "-C", str(raiz), "config", "core.filemode", "false"])
 
         instalar_python(plataforma, arquivo_python, raiz)
 
@@ -378,6 +424,8 @@ def montar(
         if branch_atualizacao:
             escrever_config_local(raiz, branch_atualizacao)
             log(f"config.local.json: atualizações virão de '{branch_atualizacao}'.")
+
+        verificar_nomes_para_pendrive(raiz)
 
         if not gerar_zip:
             # Linux precisa das permissões de execução (copy2); no Windows/drvfs, copiar

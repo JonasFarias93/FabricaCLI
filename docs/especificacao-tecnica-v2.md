@@ -268,6 +268,8 @@ class BasePlugin(ABC):
 - **`listar_arquivos_entrada()`** — lista só arquivos (ignora subpastas), em ordem alfabética. As extensões são comparadas sem diferenciar maiúsculas, e o ponto inicial é opcional (`"pdf"` equivale a `".pdf"`). Retorna lista vazia se a pasta de entrada não existir.
 - **`suporta_sistema_atual()`** — compara `sistemas_suportados` com o sistema em execução. O `plugin_loader` vai usar isso para esconder plugins incompatíveis.
 
+> **Interface com o usuário (ADR-0005):** além de `opcoes_execucao`, o plugin conversa com o usuário durante a execução por `self.ui` (protocolo `InterfacePlugin` em `core/interface.py`), entregue pelo Hub antes de `executar()`.
+
 ### Padrão 1 — Plugin de arquivo (entrada → saída)
 
 Exemplo: ler vários PDFs de uma pasta e devolver formatados em outra.

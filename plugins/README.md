@@ -27,6 +27,7 @@ class MeuPlugin(BasePlugin):
             ...  # processa e grava em self.pasta_saida
 ```
 
+- Para conversar com o usuário durante a execução (menus, perguntas, mensagens, QR code), use `self.ui` (ADR-0005), por exemplo `self.ui.escolher(...)`, `self.ui.mensagem(...)` ou `self.ui.mostrar_texto(...)`. Veja `plugins/coleta_mac/` como exemplo.
 - Pastas que começam com `_` ou `.` são ignoradas (útil para rascunhos).
 - Um plugin com erro não derruba o sistema: ele aparece em "Plugins com erro" no menu principal.
 - Contrato completo: `docs/especificacao-tecnica-v2.md`, seção 3.

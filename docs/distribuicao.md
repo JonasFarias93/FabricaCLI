@@ -31,7 +31,22 @@ A instalação é feita **uma vez por máquina**. Depois disso, a própria insta
    ```
 4. Na primeira execução, informe onde guardar a pasta `dados/`.
 
-> **Pen drive:** copie o **arquivo `.tar.gz`**, não a pasta extraída. Pen drives em FAT32/exFAT não guardam as permissões de execução nem os links simbólicos do Python. Se a pasta já foi copiada assim, extraia o `.tar.gz` de novo direto no disco da máquina.
+### Rodar direto do pendrive (Linux)
+
+É o uso de campo nos PDVs, igual ao `pdv-toolkit` de antes. O pacote Linux já vem preparado para pendrive FAT32/exFAT: sem links simbólicos e sem nomes que colidem por maiúsculas/minúsculas.
+
+1. Extraia o pacote **no pendrive**, a partir de uma máquina Linux ou do WSL:
+   ```bash
+   tar --no-same-owner --no-same-permissions -xzf FabricaCLI-<commit>-linux.tar.gz -C /caminho/do/pendrive
+   ```
+   As opções `--no-same-*` evitam avisos de permissão, que o FAT não guarda.
+2. No PDV, monte o pendrive e rode, como hoje:
+   ```bash
+   sudo bash /caminho/do/pendrive/FabricaCLI/FabricaCLI.sh
+   ```
+3. Na primeira execução, aceite a pasta de dados padrão (Enter): ela fica **no próprio pendrive**, ao lado da instalação. O caminho é salvo como `../dados`, então o pendrive pode ser montado em `/mnt` numa máquina e em `/media/...` em outra que o FabricaCLI continua achando a mesma pasta e o mesmo CSV.
+
+Se aparecer "o pendrive provavelmente foi montado com 'noexec'", o inicializador mostra o comando para montar de novo permitindo execução.
 
 Nos dois sistemas: não precisa de administrador, e sem internet o programa abre normalmente, só avisando que não verificou atualizações. Se o inicializador disser "Python embutido não encontrado", a pasta não veio do pacote (por exemplo, é um clone do repositório).
 

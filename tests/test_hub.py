@@ -31,6 +31,7 @@ class InterfaceFalsa:
         self.resultados = []
         self.erros_exibidos = []
         self.diagnosticos = []
+        self.textos_exibidos = []
         self.perguntas_dados: list[Path] = []
         self.confirmacoes: list[str] = []
 
@@ -67,6 +68,9 @@ class InterfaceFalsa:
 
     def mostrar_diagnostico(self, itens):
         self.diagnosticos.append(itens)
+
+    def mostrar_texto(self, texto, titulo=None):
+        self.textos_exibidos.append((titulo, texto))
 
     def pausar(self):
         pass
@@ -181,7 +185,7 @@ class TestPrimeiraExecucao:
         assert ui.perguntas_dados == [raiz.parent / "dados"]
         assert esperado.is_dir()
         salvo = json.loads((raiz / ARQUIVO_CONFIG_MAQUINA).read_text(encoding="utf-8"))
-        assert salvo == {"dados": {"caminho": str(esperado)}}
+        assert salvo == {"dados": {"caminho": "../dados"}}  # relativo: sobrevive a outro ponto de montagem
         assert utils.caminho_dados() == esperado
 
     def test_caminho_absoluto_informado(self, raiz, tmp_path):
@@ -192,6 +196,45 @@ class TestPrimeiraExecucao:
 
         assert destino.is_dir()
         assert utils.caminho_dados() == destino.resolve()
+
+    def test_pendrive_montado_em_outro_lugar_acha_a_mesma_pasta_de_dados(self, tmp_path):
+        """Simula o pendrive em /mnt numa máquina e em /media/... na outra."""
+        import shutil
+        montagem_1 = tmp_path / "mnt" / "pendrive"
+        (montagem_1 / "fabrica" / "plugins").mkdir(parents=True)
+        Hub(montagem_1 / "fabrica", InterfaceFalsa("", "S"), UpdaterFalso()).executar()
+        (montagem_1 / "dados" / "coleta.csv").write_text("linha 1")
+
+        montagem_2 = tmp_path / "media" / "tecnico" / "PENDRIVE"
+        montagem_2.parent.mkdir(parents=True)
+        shutil.copytree(montagem_1, montagem_2)
+        utils.limpar_caminho_dados()
+        ui = InterfaceFalsa("S")
+        Hub(montagem_2 / "fabrica", ui, UpdaterFalso()).executar()
+
+        assert ui.perguntas_dados == []  # não pergunta de novo
+        assert utils.caminho_dados() == (montagem_2 / "dados").resolve()
+        assert (utils.caminho_dados() / "coleta.csv").read_text() == "linha 1"
+
+    def test_pasta_fora_da_area_da_instalacao_fica_absoluta(self, raiz, tmp_path):
+        import tempfile
+        fora = Path(tempfile.mkdtemp(prefix="dados_fora_"))
+        ui = InterfaceFalsa(str(fora), "S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        salvo = json.loads((raiz / ARQUIVO_CONFIG_MAQUINA).read_text(encoding="utf-8"))
+        assert salvo["dados"]["caminho"] == str(fora.resolve())
+
+    def test_caminho_relativo_salvo_e_lido_a_partir_da_instalacao(self, raiz, tmp_path, monkeypatch):
+        (raiz / ARQUIVO_CONFIG_MAQUINA).write_text(json.dumps({"dados": {"caminho": "../meus_dados"}}))
+        outra = tmp_path / "outra_pasta"
+        outra.mkdir()
+        monkeypatch.chdir(outra)  # programa aberto de outra pasta (ex.: atalho)
+
+        Hub(raiz, InterfaceFalsa("S"), UpdaterFalso()).executar()
+
+        assert utils.caminho_dados() == (raiz.parent / "meus_dados").resolve()
 
     def test_caminho_relativo_e_resolvido_a_partir_da_raiz(self, raiz):
         ui = InterfaceFalsa("trabalho", "S")
@@ -418,6 +461,20 @@ class TestMenuPlugin:
         assert Hub(raiz, ui, UpdaterFalso()).executar() == 0
         assert any(trecho in t and "Traceback" in t for t in ui.textos("erro"))
 
+    def test_plugin_conversa_pela_interface_do_hub(self, raiz, ja_configurado, plugin):
+        plugin("interativo", corpo="""
+            escolha = self.ui.escolher("Qual?", [("1", "Um"), ("2", "Dois")])
+            self.ui.mostrar_texto("QR AQUI", titulo="Código")
+            self.ui.mensagem(f"escolheu {escolha}", "sucesso")
+        """)
+        ui = InterfaceFalsa("1", "1", "2", "V", "S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        assert ui.menus[2][0] == "Qual?"
+        assert ui.textos_exibidos == [("Código", "QR AQUI")]
+        assert "escolheu 2" in ui.textos("sucesso")
+
     def test_ctrl_c_durante_plugin_volta_ao_menu(self, raiz, ja_configurado, plugin):
         plugin("longo", corpo="raise KeyboardInterrupt")
         ui = InterfaceFalsa("1", "1", "V", "S")
@@ -510,6 +567,25 @@ class TestDiagnosticoELog:
         assert entrada["ref"] == "origin/main"
         historico = [v for r, v in ui.diagnosticos[0] if r.startswith("Atualização ")]
         assert historico == ["v0.01 → v0.02 (aaaaaaa → bbbbbbb)"]
+
+    def test_atualizacao_sem_mudanca_nao_entra_no_historico(self, raiz, ja_configurado):
+        resultado = ResultadoAtualizacao("a" * 40, "a" * 40, versao_antes="v0.01", versao_depois="v0.01")
+        ui = InterfaceFalsa("A", True, "S")
+
+        Hub(raiz, ui, UpdaterFalso(resultado=resultado)).executar()
+
+        assert ui.resultados == [resultado]  # o usuário ainda vê "já estava atualizado"
+        assert _log(raiz) == []
+
+    def test_falha_parcial_nao_diz_que_nada_mudou(self, raiz, ja_configurado):
+        ui = InterfaceFalsa("A", True, "S")
+
+        Hub(raiz, ui, UpdaterFalso(erro=AtualizacaoError("reset falhou", parcial=True))).executar()
+
+        [mensagem] = ui.textos("erro")
+        assert "Nada foi alterado" not in mensagem
+        assert "interrompida durante a aplicação" in mensagem and "[A]" in mensagem
+        assert _log(raiz)[0]["parcial"] is True
 
     def test_falha_de_atualizacao_tambem_vai_para_o_log(self, raiz, ja_configurado):
         ui = InterfaceFalsa("A", True, "S")

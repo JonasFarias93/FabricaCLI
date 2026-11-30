@@ -533,3 +533,59 @@ class TestBranchIncompativel:
 
         assert resultado.mensagens == ["feat: nova na dev"]
         assert not (copia_na_dev / "x.txt").exists()
+
+
+# --- pendrive com sudo: dono dos arquivos diferente do usuário -------------------------------
+
+class TestDonoDiferente:
+
+    def test_repositorio_de_outro_dono_continua_funcionando(self, repos, pip_falso):
+        """Reproduz o 'dubious ownership' do Git (pendrive FAT/exFAT rodando com sudo)."""
+        import os
+        if os.geteuid() != 0:
+            pytest.skip("precisa de root para trocar o dono dos arquivos")
+        subprocess.run(["chown", "-R", "nobody:", str(repos.instalacao)], check=True)
+        recusado = subprocess.run(["git", "-C", str(repos.instalacao), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True)
+        assert "dubious ownership" in recusado.stderr  # o problema existe sem a correção
+        novo = repos.publicar({"x.txt": "1"}, "feat: x")
+        updater = Updater(repos.instalacao, executar_pip=pip_falso)
+
+        status = updater.verificar()
+        resultado = updater.atualizar()
+
+        assert status.erro is None and status.disponivel
+        assert resultado.commit_depois == novo
+
+    def test_comando_inclui_safe_directory_da_instalacao(self, repos, espiao_git):
+        Updater(repos.instalacao).descrever()
+
+        assert all(cmd[1:3] == ["-c", f"safe.directory={repos.instalacao.resolve().as_posix()}"]
+                   for cmd, _, _ in espiao_git)
+
+
+# --- falha no meio do reset ------------------------------------------------------------------
+
+def test_falha_durante_o_reset_e_marcada_como_parcial(repos, pip_falso, monkeypatch):
+    """Visto num FAT simulado: o reset atualiza o índice e falha ao gravar o histórico da ref."""
+    repos.publicar({"x.txt": "1"}, "feat: x")
+    updater = Updater(repos.instalacao, executar_pip=pip_falso)
+    original = updater._git
+
+    def git_com_falha(*args, **kwargs):
+        if args[0] == "reset":
+            raise AtualizacaoError("unable to append to '.git/logs/HEAD'")
+        return original(*args, **kwargs)
+    monkeypatch.setattr(updater, "_git", git_com_falha)
+
+    with pytest.raises(AtualizacaoError) as erro:
+        updater.atualizar()
+    assert erro.value.parcial is True
+
+
+def test_falha_antes_do_reset_nao_e_parcial(repos, updater):
+    git(repos.instalacao, "remote", "set-url", "origin", str(repos.remoto.parent / "nao_existe.git"))
+
+    with pytest.raises(AtualizacaoError) as erro:
+        updater.atualizar()
+    assert erro.value.parcial is False

@@ -362,13 +362,20 @@ def criar_tar_python_linux(caminho: Path) -> mp.Componente:
         for nome, conteudo, modo in [
             ("python/bin/python3.14", b"#!/bin/sh\necho python\n", 0o755),
             ("python/lib/python3.14/os.py", b"# stdlib\n", 0o644),
+            ("python/lib/libpython3.14.so.1.0", b"ELF", 0o755),
+            ("python/include/python3.14/Python.h", b"/* h */", 0o644),
+            ("python/share/terminfo/h/hp2621", b"ti", 0o644),
         ]:
             info = tarfile.TarInfo(nome)
             info.size, info.mode = len(conteudo), modo
             tf.addfile(info, io.BytesIO(conteudo))
-        link = tarfile.TarInfo("python/bin/python3")
-        link.type, link.linkname = tarfile.SYMTYPE, "python3.14"
-        tf.addfile(link)
+        for nome, alvo in [("python/bin/python3", "python3.14"),
+                           ("python/lib/libpython3.14.so", "libpython3.14.so.1.0"),
+                           ("python/share/terminfo/2/2621A", "../h/hp2621"),
+                           ("python/share/terminfo/2/2621a", "../h/hp2621")]:
+            link = tarfile.TarInfo(nome)
+            link.type, link.linkname = tarfile.SYMTYPE, alvo
+            tf.addfile(link)
     return mp.Componente("Python Linux (teste)", "3.14.7", f"https://exemplo/{caminho.name}",
                          hashlib.sha256(caminho.read_bytes()).hexdigest())
 
@@ -391,7 +398,6 @@ class TestPacoteLinux:
         raiz = montar_linux(tmp_path, origem, pip_registrado, python_linux, gerar_zip=False)
 
         assert raiz.name == "FabricaCLI-linux"
-        assert (raiz / "python" / "bin" / "python3").is_symlink()
         assert os.access(raiz / "python" / "bin" / "python3.14", os.X_OK)
         assert (raiz / "python" / "lib" / "python3.14" / "site-packages").is_dir()
         assert not (raiz / "git").exists()  # no Linux, Git do sistema
@@ -409,7 +415,7 @@ class TestPacoteLinux:
         assert destino.parts[-5:] == ("FabricaCLI", "python", "lib", "python3.14", "site-packages")
         assert comando[-3:] == ["pip", "rich>=13", "pypdf>=4"]
 
-    def test_tar_gz_preserva_execucao_e_links(self, tmp_path, origem, pip_registrado, python_linux):
+    def test_tar_gz_sem_links_e_com_execucao(self, tmp_path, origem, pip_registrado, python_linux):
         import tarfile
 
         arquivo = montar_linux(tmp_path, origem, pip_registrado, python_linux)
@@ -417,17 +423,27 @@ class TestPacoteLinux:
         assert arquivo.name.endswith("-linux.tar.gz")
         with tarfile.open(arquivo) as tf:
             membros = {m.name: m for m in tf.getmembers()}
-        assert membros["FabricaCLI/python/bin/python3.14"].mode & 0o111
-        assert membros["FabricaCLI/python/bin/python3"].issym()
+        assert not [m for m in membros.values() if m.issym() or m.islnk()]  # copiável para pendrive
+        python3 = membros["FabricaCLI/python/bin/python3"]
+        assert python3.isfile() and python3.mode & 0o111  # cópia real, executável
         assert "FabricaCLI/.git/HEAD" in membros
         assert all(m.uid == 0 and m.uname == "" for m in membros.values())
 
-    def test_pacote_linux_mantem_filemode_padrao(self, tmp_path, origem, pip_registrado, python_linux):
+    def test_pacote_linux_ignora_bit_de_execucao(self, tmp_path, origem, pip_registrado, python_linux):
         raiz = montar_linux(tmp_path, origem, pip_registrado, python_linux, gerar_zip=False)
 
         valor = subprocess.run(["git", "-C", str(raiz), "config", "core.filemode"],
                                capture_output=True, text=True).stdout.strip()
-        assert valor == "true"
+        assert valor == "false"  # FAT/exFAT do pendrive não guardam permissões
+
+    def test_python_preparado_para_pendrive(self, tmp_path, origem, pip_registrado, python_linux):
+        raiz = montar_linux(tmp_path, origem, pip_registrado, python_linux, gerar_zip=False)
+        python = raiz / "python"
+
+        assert not (python / "share").exists() and not (python / "include").exists()
+        assert not [p for p in python.rglob("*") if p.is_symlink()]
+        assert (python / "bin" / "python3").read_bytes() == (python / "bin" / "python3.14").read_bytes()
+        assert (python / "lib" / "libpython3.14.so").read_bytes() == b"ELF"
 
     def test_no_windows_recusa_gerar_pacote_linux(self, tmp_path, origem, python_linux, monkeypatch):
         monkeypatch.setattr(mp, "eh_windows", lambda: True)
@@ -496,6 +512,20 @@ class TestInicializadorLinux:
         assert proc.returncode == 1
         assert "Python embutido não encontrado" in proc.stderr
 
+    def test_python_sem_permissao_de_execucao_orienta_sobre_noexec(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        python = raiz / "python" / "bin" / "python3"
+        python.parent.mkdir(parents=True)
+        python.write_text("#!/bin/sh\nexit 0\n")
+        python.chmod(0o644)  # como num pendrive montado com noexec
+
+        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True)
+
+        assert proc.returncode == 1
+        assert "noexec" in proc.stderr and "remount,exec" in proc.stderr
+        assert "não encontrado" not in proc.stderr
+
     def test_executa_main_com_o_python_da_propria_pasta_de_qualquer_diretorio(self, tmp_path):
         raiz = tmp_path / "instalacao"
         sh = copiar_inicializador(raiz)
@@ -537,3 +567,30 @@ class TestInicializadorLinux:
         modo = subprocess.run(["git", "-C", str(RAIZ_PROJETO), "ls-files", "-s", "FabricaCLI.sh"],
                               capture_output=True, text=True).stdout.split(" ")[0]
         assert modo == "100755"
+
+
+class TestNomesParaPendrive:
+
+    def test_colisao_de_maiusculas_e_recusada(self, tmp_path):
+        (tmp_path / "Leia.txt").write_text("a")
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "x").write_text("b")
+        (tmp_path / "LEIA.TXT").write_text("c")
+
+        with pytest.raises(mp.MontagemError, match="maiúsculas"):
+            mp.verificar_nomes_para_pendrive(tmp_path)
+
+    def test_nomes_distintos_passam(self, tmp_path):
+        (tmp_path / "a.txt").write_text("a")
+        (tmp_path / "b.txt").write_text("b")
+
+        mp.verificar_nomes_para_pendrive(tmp_path)
+
+    def test_link_quebrado_e_removido(self, tmp_path):
+        python = tmp_path / "python"
+        (python / "bin").mkdir(parents=True)
+        (python / "bin" / "quebrado").symlink_to("nao_existe")
+
+        mp.preparar_para_pendrive(python)
+
+        assert not (python / "bin" / "quebrado").exists() and not (python / "bin" / "quebrado").is_symlink()

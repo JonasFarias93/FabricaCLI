@@ -1,11 +1,12 @@
 """
 Interface de terminal com Rich (menu de texto).
 
-Implementa o protocolo ``core.hub.Interface``. Fica isolada do Hub para que a
+Implementa o protocolo ``core.interface.Interface``. Fica isolada do Hub para que a
 migração futura para Textual troque apenas esta camada. Também exibe os
 README.md dos plugins (papel do antigo ``markdown_viewer``).
 """
 
+import sys
 from pathlib import Path
 
 from rich.console import Console
@@ -24,6 +25,22 @@ ESTILOS = {
     "aviso": ("yellow", "⚠"),
     "erro": ("red", "✖"),
 }
+
+
+def descartar_digitacao_antecipada() -> None:
+    """Descarta o que foi digitado e ainda não lido do terminal. Sem terminal, não faz nada."""
+    try:
+        if not sys.stdin.isatty():
+            return
+        if sys.platform == "win32":
+            import msvcrt
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        else:
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except Exception:  # noqa: BLE001 — melhor esforço: nunca impede a pergunta
+        pass
 
 
 class InterfaceRich:
@@ -76,12 +93,22 @@ class InterfaceRich:
         self.console.print(texto, markup=False, highlight=False)
 
     def confirmar(self, pergunta: str) -> bool:
+        # Teclas digitadas antes da pergunta aparecer (ex.: um Enter ou um 's' a mais)
+        # não podem responder sozinhas uma confirmação. Encontrado na validação da v0.01.
+        descartar_digitacao_antecipada()
         while True:
             resposta = self._ler(f"{pergunta} [bold](s/n)[/] ").strip().lower()
             if resposta in ("s", "sim"):
                 return True
             if resposta in ("n", "nao", "não"):
                 return False
+            self.console.print("[yellow]Responda s (sim) ou n (não).[/]")
+
+    def mostrar_texto(self, texto: str, titulo: str | None = None) -> None:
+        if titulo:
+            self.console.rule(f"[bold]{titulo}[/]")
+        # Sem quebra de linha nem corte: um QR code em ASCII não pode ser reformatado.
+        self.console.print(Text(texto), no_wrap=True, crop=False, soft_wrap=True)
 
     def mostrar_markdown(self, texto: str) -> None:
         if self.limpar_tela:

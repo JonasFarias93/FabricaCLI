@@ -58,7 +58,7 @@ def test_primeira_execucao_e_execucao_de_plugin(tmp_path):
 
     assert proc.returncode == 0, proc.stderr
     dados = (tmp_path / "dados").resolve()
-    assert json.loads((raiz / "config.local.json").read_text()) == {"dados": {"caminho": str(dados)}}
+    assert json.loads((raiz / "config.local.json").read_text()) == {"dados": {"caminho": "../dados"}}
     assert (dados / "contador" / "saida" / "total.txt").read_text() == "0"
     assert "Contador" in proc.stdout
     assert "FabricaCLI v0.01" in proc.stdout

@@ -15,6 +15,7 @@ import pytest
 
 from core import utils
 from core.base_plugin import BasePlugin
+from core.base_plugin import InterfaceNaoDefinidaError
 from core.utils import CaminhoDadosNaoDefinidoError
 
 
@@ -182,3 +183,29 @@ class TestSistemasSuportados:
         plugin = criar_plugin()
 
         assert plugin.suporta_sistema_atual() is esperado
+
+
+# --- interface com o usuário (ADR-0005) ---------------------------------------------
+
+class TestInterface:
+
+    def test_sem_interface_lanca_erro_claro(self, criar_plugin):
+        plugin = criar_plugin()
+
+        with pytest.raises(InterfaceNaoDefinidaError):
+            _ = plugin.ui
+
+    def test_definir_interface(self, criar_plugin):
+        plugin = criar_plugin()
+        ui = object()
+
+        plugin.definir_interface(ui)
+
+        assert plugin.ui is ui
+
+    def test_interface_e_por_instancia(self, criar_plugin):
+        a, b = criar_plugin(pasta="a"), criar_plugin(pasta="b")
+        a.definir_interface("ui de a")
+
+        with pytest.raises(InterfaceNaoDefinidaError):
+            _ = b.ui

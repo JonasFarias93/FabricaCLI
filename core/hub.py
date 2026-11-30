@@ -17,16 +17,17 @@ uma interface simulada. A troca futura para Textual (especificação v2, seção
 fica restrita à camada de interface.
 """
 
+import os
 import platform
 import shutil
 import sys
 import traceback
 from pathlib import Path
-from typing import Protocol
 
 from core.base_plugin import BasePlugin
 from core.config import ConfigManagerGlobal, ConfigManagerMaquina
 from core.config_manager import ConfigError
+from core.interface import Interface
 from core.plugin_loader import ErroPlugin, PluginLoader, ResultadoCarga
 from core.registro import RegistroAtualizacoes
 from core.updater import (
@@ -50,19 +51,6 @@ OPCAO_ERROS = "E"
 OPCAO_SAIR = "S"
 OPCAO_MANUAL = "M"
 OPCAO_VOLTAR = "V"
-
-
-class Interface(Protocol):
-    def perguntar_caminho_dados(self, padrao: Path) -> str: ...
-    def escolher(self, titulo: str, opcoes: list[tuple[str, str]],
-                 cabecalho: list[str] | None = None) -> str: ...
-    def mensagem(self, texto: str, tipo: str = "info") -> None: ...
-    def confirmar(self, pergunta: str) -> bool: ...
-    def mostrar_markdown(self, texto: str) -> None: ...
-    def mostrar_resultado_atualizacao(self, resultado: ResultadoAtualizacao) -> None: ...
-    def mostrar_erros_plugins(self, erros: list[ErroPlugin]) -> None: ...
-    def mostrar_diagnostico(self, itens: list[tuple[str, str]]) -> None: ...
-    def pausar(self) -> None: ...
 
 
 class Hub:
@@ -128,9 +116,11 @@ class Hub:
 
     def _configurar_pasta_dados(self) -> None:
         salvo = self.config_maquina.obter(CHAVE_CAMINHO_DADOS)
-        if salvo and self._preparar_pasta(Path(salvo), avisar=True):
-            definir_caminho_dados(salvo)
-            return
+        if salvo:
+            caminho = self._caminho_salvo(salvo)
+            if self._preparar_pasta(caminho, avisar=True):
+                definir_caminho_dados(caminho)
+                return
 
         padrao = self.raiz.parent / "dados"
         while True:
@@ -139,9 +129,26 @@ class Hub:
             if self._preparar_pasta(escolhido, avisar=True):
                 break
 
-        self.config_maquina.definir(CHAVE_CAMINHO_DADOS, str(escolhido))
+        self.config_maquina.definir(CHAVE_CAMINHO_DADOS, self._caminho_para_salvar(escolhido))
         definir_caminho_dados(escolhido)
         self.ui.mensagem(f"Pasta de dados: {escolhido}", "sucesso")
+
+    def _caminho_salvo(self, salvo: str) -> Path:
+        """Caminho relativo no config.local.json é relativo à instalação (não à pasta atual)."""
+        caminho = Path(salvo).expanduser()
+        return (caminho if caminho.is_absolute() else self.raiz / caminho).resolve()
+
+    def _caminho_para_salvar(self, caminho: Path) -> str:
+        """
+        Pasta de dados ao lado da instalação (ex.: no mesmo pendrive) é salva como caminho
+        relativo ('../dados'): o pendrive pode ser montado em /mnt numa máquina e em
+        /media/... em outra, e o caminho continua valendo. Fora disso, caminho absoluto.
+        """
+        try:
+            caminho.relative_to(self.raiz.parent)
+        except ValueError:
+            return str(caminho)
+        return Path(os.path.relpath(caminho, self.raiz)).as_posix()
 
     def _resolver_caminho(self, resposta: str, padrao: Path) -> Path:
         if not resposta:
@@ -251,6 +258,7 @@ class Hub:
     def executar_plugin(self, plugin: BasePlugin, opcao: str | None = None) -> bool:
         """Executa um plugin isolando qualquer falha. Retorna True se concluiu sem erro."""
         try:
+            plugin.definir_interface(self.ui)  # ADR-0005: o plugin conversa pela mesma interface
             plugin.preparar_pastas()
             plugin.executar(opcao)
         except KeyboardInterrupt:
@@ -284,20 +292,21 @@ class Hub:
         try:
             resultado = self.updater.atualizar()
         except AtualizacaoError as erro:
+            parcial = getattr(erro, "parcial", False)
             self.registro.registrar("falha_atualizacao", versao=self.versao,
-                                    ref=self.updater.ref_remota, erro=str(erro))
-            self.ui.mensagem(f"A atualização falhou. Nada foi alterado.\n{erro}", "erro")
+                                    ref=self.updater.ref_remota, erro=str(erro), parcial=parcial)
+            if parcial:
+                self.ui.mensagem(
+                    "A atualização foi interrompida durante a aplicação, e alguns arquivos podem ter "
+                    "mudado. Use [A] Atualizar Sistema de novo; se a falha continuar, veja o "
+                    f"[D] Diagnóstico.\n{erro}", "erro")
+            else:
+                self.ui.mensagem(f"A atualização falhou. Nada foi alterado.\n{erro}", "erro")
             self.ui.pausar()
             return True
 
-        self.registro.registrar(
-            "atualizacao",
-            versao_antes=resultado.versao_antes, versao_depois=resultado.versao_depois,
-            commit_antes=resultado.commit_antes, commit_depois=resultado.commit_depois,
-            ref=self.updater.ref_remota, commits=resultado.commits,
-            plugins_novos=resultado.plugins_novos, plugins_removidos=resultado.plugins_removidos,
-            dependencias=resultado.dependencias, pip_ok=resultado.pip_ok,
-        )
+        if resultado.houve_mudanca:  # "já estava atualizado" não entra no histórico
+            self._registrar_atualizacao(resultado)
         self.ui.mostrar_resultado_atualizacao(resultado)
         self.status = StatusAtualizacao(
             online=True, commit_local=resultado.commit_depois, commit_remoto=resultado.commit_depois,
@@ -318,6 +327,16 @@ class Hub:
 
         self.ui.pausar()
         return True
+
+    def _registrar_atualizacao(self, resultado: ResultadoAtualizacao) -> None:
+        self.registro.registrar(
+            "atualizacao",
+            versao_antes=resultado.versao_antes, versao_depois=resultado.versao_depois,
+            commit_antes=resultado.commit_antes, commit_depois=resultado.commit_depois,
+            ref=self.updater.ref_remota, commits=resultado.commits,
+            plugins_novos=resultado.plugins_novos, plugins_removidos=resultado.plugins_removidos,
+            dependencias=resultado.dependencias, pip_ok=resultado.pip_ok,
+        )
 
     # --- diagnóstico ---------------------------------------------------------------------------------
 

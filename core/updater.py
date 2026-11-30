@@ -34,7 +34,16 @@ from core.versao import ARQUIVO_VERSAO, VersaoInvalidaError, ler_versao, validar
 
 
 class AtualizacaoError(Exception):
-    """Falha de Git durante a atualização. O repositório local não foi alterado."""
+    """
+    Falha de Git durante a atualização.
+
+    ``parcial=False``: nada foi alterado (falhou antes do reset).
+    ``parcial=True``: falhou **durante** o reset; a árvore pode ter mudado em parte.
+    """
+
+    def __init__(self, mensagem: str, parcial: bool = False) -> None:
+        super().__init__(mensagem)
+        self.parcial = parcial
 
 
 @dataclass(frozen=True)
@@ -237,7 +246,10 @@ class Updater:
         plugins_antes = self._plugins_no_disco()
 
         self._git("fetch", "--quiet", self.remoto, self.branch)
-        self._git("reset", "--hard", "--quiet", self.ref_remota)  # Git sempre vence
+        try:
+            self._git("reset", "--hard", "--quiet", self.ref_remota)  # Git sempre vence
+        except AtualizacaoError as erro:
+            raise AtualizacaoError(str(erro), parcial=True) from erro
 
         commit_depois = self._git("rev-parse", "HEAD")
         plugins_depois = self._plugins_no_disco()
@@ -322,8 +334,11 @@ class Updater:
         if not interativo:
             env["GCM_INTERACTIVE"] = "never"  # Git Credential Manager sem janela de login
         try:
+            # safe.directory: no pendrive (FAT/exFAT) rodando com sudo, o dono dos arquivos
+            # difere do usuário e o Git recusaria o repositório ("dubious ownership").
             proc = subprocess.run(
-                [self.executavel_git, "-C", str(self.raiz_repo), *args],
+                [self.executavel_git, "-c", f"safe.directory={self.raiz_repo.resolve().as_posix()}",
+                 "-C", str(self.raiz_repo), *args],
                 capture_output=True, text=True, timeout=timeout or self.timeout_git, env=env,
             )
         except FileNotFoundError as erro:

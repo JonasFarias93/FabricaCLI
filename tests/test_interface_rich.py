@@ -45,6 +45,25 @@ class TestEntrada:
 
         assert ui.confirmar("Continuar?") is esperado
 
+    def test_resposta_invalida_avisa_em_linha_nova(self, ui):
+        ui.entradas += ["", "s"]  # Enter digitado antes da pergunta (caso da validação v0.01)
+
+        assert ui.confirmar("Continuar?") is True
+        assert saida(ui).count("Responda s (sim) ou n (não).") == 1
+
+    def test_confirmar_descarta_digitacao_antecipada(self, ui, monkeypatch):
+        chamadas = []
+        monkeypatch.setattr("core.interface_rich.descartar_digitacao_antecipada", lambda: chamadas.append(1))
+        ui.entradas.append("n")
+
+        ui.confirmar("Continuar?")
+
+        assert chamadas == [1]
+
+    def test_descarte_sem_terminal_nao_falha(self):
+        from core.interface_rich import descartar_digitacao_antecipada
+        descartar_digitacao_antecipada()  # stdin do pytest não é terminal
+
     def test_perguntar_caminho_dados_mostra_padrao(self, ui):
         ui.entradas.append("")
 
@@ -95,6 +114,14 @@ class TestSaida:
 
         texto = saida(ui)
         assert "quebrado" in texto and "SyntaxError" in texto and "Traceback" in texto
+
+    def test_mostrar_texto_nao_quebra_nem_formata(self, ui):
+        linha_longa = "█▀▄" * 50  # 150 colunas, num console de 100
+        ui.mostrar_texto(f"{linha_longa}\n[bold]x[/bold]", titulo="QR")
+
+        texto = saida(ui)
+        assert linha_longa in texto  # inteira, numa linha só
+        assert "[bold]x[/bold]" in texto and "QR" in texto
 
     def test_markdown_e_renderizado(self, ui):
         ui.mostrar_markdown("# Manual\n\n- item")
