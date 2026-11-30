@@ -32,6 +32,7 @@ O formato segue as recomendações de Keep a Changelog, adaptado às necessidade
 - Linha de identificação da instalação no menu principal (pasta, commit, branch local e origem da atualização), via `Updater.descrever()`.
 - Roteiro formal de validação do sistema de atualização (`docs/validacao-atualizacao.md`).
 - Distribuição portátil para Windows (ADR-0003): `scripts/montar_pacote.py` gera um `.zip` com o repositório, o Python embeddable 3.14.10 (com pip e dependências) e o MinGit 2.56.0.4, conferindo o SHA-256 dos downloads. Inclui o inicializador `FabricaCLI.bat`, que usa só o Python embutido, e `docs/distribuicao.md`.
+- `montar_pacote.py` monta numa pasta temporária e grava só o `.zip` na saída, para funcionar no WSL com saída em `/mnt/<drive>`. O clone do pacote usa `core.filemode=false`.
 - Updater usa o Git embutido (`git/cmd/git.exe`) quando existe. A verificação da abertura tem limite de 10s e nunca abre janela de login.
 - `core/utils.py`: `definir_caminho_dados()` / `caminho_dados()` para registrar a pasta de dados de trabalho, e `sistema_atual()`.
 

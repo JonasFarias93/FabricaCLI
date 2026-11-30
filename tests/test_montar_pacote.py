@@ -124,7 +124,8 @@ class TestMontagem:
             assert comando[i:i + 2] == par
         assert "--only-binary=:all:" in comando
         destino = Path(comando[comando.index("--target") + 1])
-        assert destino == tmp_path / "dist" / "FabricaCLI" / "python" / "Lib" / "site-packages"
+        assert destino.parts[-4:] == ("FabricaCLI", "python", "Lib", "site-packages")
+        assert not destino.is_relative_to(tmp_path / "dist")  # montado na pasta temporária
 
     def test_pacote_e_uma_instalacao_valida_para_o_updater(self, tmp_path, origem, pip_registrado, monkeypatch):
         montar(tmp_path, origem, pip_registrado, gerar_zip=False)
@@ -155,6 +156,41 @@ class TestMontagem:
         for esperado in ("FabricaCLI/main.py", "FabricaCLI/python/python.exe",
                          "FabricaCLI/git/cmd/git.exe", "FabricaCLI/.git/HEAD"):
             assert esperado in nomes
+
+
+class TestPastaTemporaria:
+
+    def test_clone_nunca_acontece_na_pasta_de_saida(self, tmp_path, origem):
+        """Simula o /mnt/d do WSL: qualquer git dentro da saída falharia."""
+        saida = tmp_path / "dist"
+
+        def executar(comando):
+            if any(str(saida) in parte for parte in comando):
+                raise mp.MontagemError(f"git dentro da saída: {comando}")
+            if comando[1:3] == ["-m", "pip"]:
+                return
+            mp.executar_padrao(comando)
+
+        arquivo = mp.montar(saida, origem["remoto"], python=origem["python"], mingit=origem["mingit"],
+                            baixar=origem["baixar"], executar=executar)
+
+        assert arquivo.parent == saida
+        assert sorted(p.name for p in saida.iterdir()) == sorted(["_cache", arquivo.name])
+
+    def test_pacote_ignora_bit_de_execucao(self, tmp_path, origem, pip_registrado):
+        montar(tmp_path, origem, pip_registrado, gerar_zip=False)
+        raiz = tmp_path / "dist" / "FabricaCLI"
+
+        valor = subprocess.run(["git", "-C", str(raiz), "config", "core.filemode"],
+                               capture_output=True, text=True).stdout.strip()
+        assert valor == "false"
+
+    def test_nao_sobrescreve_zip_existente_sem_forcar(self, tmp_path, origem, pip_registrado):
+        montar(tmp_path, origem, pip_registrado)
+
+        with pytest.raises(mp.MontagemError, match="--forcar"):
+            montar(tmp_path, origem, pip_registrado)
+        assert montar(tmp_path, origem, pip_registrado, forcar=True).is_file()
 
 
 # --- segurança e repetição ---------------------------------------------------------------

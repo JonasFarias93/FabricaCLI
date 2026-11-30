@@ -30,14 +30,17 @@ O resultado fica em `dist/` (ignorado pelo Git):
 ```text
 dist/
 ├── _cache/                    ← downloads reaproveitados nas próximas montagens
-├── FabricaCLI/                ← pasta pronta (dá para testar direto)
 └── FabricaCLI-<commit>.zip    ← para distribuir
 ```
+
+A montagem acontece numa pasta temporária do sistema, e só o `.zip` vai para a saída. Por isso a saída pode ficar num drive do Windows visto pelo WSL (ex.: `--saida /mnt/d/pacotes`). Com `--sem-zip`, o script gera a pasta `FabricaCLI/` em vez do zip, mas no WSL use essa opção só numa pasta do Linux.
+
+No WSL, o jeito mais simples de levar o zip ao Windows é `explorer.exe dist`.
 
 O script:
 
 1. baixa o **Python embeddable 3.14.10** e o **MinGit 2.56.0.4** e confere o **SHA-256** (se o hash não bater, interrompe sem montar nada);
-2. clona o repositório na branch escolhida;
+2. clona o repositório na branch escolhida (com `core.filemode=false`, porque o NTFS não guarda o bit de execução);
 3. extrai o Python em `python/` e ajusta o `python314._pth` para usar `Lib\site-packages`;
 4. instala o **pip** e as dependências do núcleo e dos plugins (wheels para Windows 64-bit);
 5. extrai o MinGit em `git/`;

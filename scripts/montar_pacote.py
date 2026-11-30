@@ -22,6 +22,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -201,15 +202,21 @@ def montar(
     baixar: Baixador = baixar_padrao,
     executar: Executor = executar_padrao,
 ) -> Path:
-    """Monta o pacote e retorna o caminho do .zip (ou da pasta, se gerar_zip=False)."""
+    """
+    Monta o pacote e retorna o caminho do .zip (ou da pasta, se gerar_zip=False).
+
+    A montagem acontece numa pasta temporária do sistema e só o resultado vai para
+    a saída. Assim a saída pode ficar num drive do Windows montado no WSL
+    (/mnt/d), onde o 'git clone' falha por não conseguir ajustar permissões.
+    """
     saida = Path(saida).resolve()
-    raiz = saida / "FabricaCLI"
+    pasta_final = saida / "FabricaCLI"
     cache = saida / "_cache"
 
-    if raiz.exists():
+    if not gerar_zip and pasta_final.exists():
         if not forcar:
-            raise MontagemError(f"{raiz} já existe. Use --forcar para substituir.")
-        shutil.rmtree(raiz)
+            raise MontagemError(f"{pasta_final} já existe. Use --forcar para substituir.")
+        shutil.rmtree(pasta_final)
     try:
         saida.mkdir(parents=True, exist_ok=True)
     except OSError as erro:
@@ -224,33 +231,49 @@ def montar(
     zip_python = obter_componente(python, cache, baixar)
     zip_mingit = obter_componente(mingit, cache, baixar)
 
-    clonar(repo, branch, raiz, executar)
+    with tempfile.TemporaryDirectory(prefix="fabricacli-", ignore_cleanup_errors=True) as temporaria:
+        raiz = Path(temporaria) / "FabricaCLI"
 
-    log("Instalando Python embeddable em python/...")
-    extrair(zip_python, raiz / "python")
-    configurar_pth(raiz / "python")
+        clonar(repo, branch, raiz, executar)
+        # O pacote roda no Windows (NTFS não guarda o bit de execução): sem isso,
+        # arquivos executáveis do repositório apareceriam como modificados.
+        executar(["git", "-C", str(raiz), "config", "core.filemode", "false"])
 
-    dependencias = Updater(raiz).coletar_dependencias()
-    log(f"Instalando pip e dependências: {', '.join(dependencias) or '(nenhuma)'}...")
-    site_packages = raiz / "python" / "Lib" / "site-packages"
-    site_packages.mkdir(parents=True, exist_ok=True)
-    executar(comando_pip(site_packages, dependencias, python.versao))
+        log("Instalando Python embeddable em python/...")
+        extrair(zip_python, raiz / "python")
+        configurar_pth(raiz / "python")
 
-    log("Instalando MinGit em git/...")
-    extrair(zip_mingit, raiz / "git")
+        dependencias = Updater(raiz).coletar_dependencias()
+        log(f"Instalando pip e dependências: {', '.join(dependencias) or '(nenhuma)'}...")
+        site_packages = raiz / "python" / "Lib" / "site-packages"
+        site_packages.mkdir(parents=True, exist_ok=True)
+        executar(comando_pip(site_packages, dependencias, python.versao))
 
-    if branch_atualizacao:
-        escrever_config_local(raiz, branch_atualizacao)
-        log(f"config.local.json: atualizações virão de '{branch_atualizacao}'.")
+        log("Instalando MinGit em git/...")
+        extrair(zip_mingit, raiz / "git")
 
-    if not gerar_zip:
-        log(f"Pronto: {raiz}")
-        return raiz
+        if branch_atualizacao:
+            escrever_config_local(raiz, branch_atualizacao)
+            log(f"config.local.json: atualizações virão de '{branch_atualizacao}'.")
 
-    arquivo_zip = saida / f"FabricaCLI-{commit_atual(raiz)}.zip"
-    compactar(raiz, arquivo_zip)
-    log(f"Pronto: {arquivo_zip}")
-    return arquivo_zip
+        if not gerar_zip:
+            try:
+                shutil.copytree(raiz, pasta_final, copy_function=shutil.copyfile,
+                                symlinks=True, dirs_exist_ok=False)
+            except (OSError, shutil.Error) as erro:
+                raise MontagemError(
+                    f"Não foi possível copiar a pasta montada para '{pasta_final}': {erro}.\n"
+                    "Gere o .zip (sem --sem-zip) e descompacte pelo Windows."
+                ) from erro
+            log(f"Pronto: {pasta_final}")
+            return pasta_final
+
+        arquivo_zip = saida / f"FabricaCLI-{commit_atual(raiz)}.zip"
+        if arquivo_zip.exists() and not forcar:
+            raise MontagemError(f"{arquivo_zip} já existe. Use --forcar para substituir.")
+        compactar(raiz, arquivo_zip)
+        log(f"Pronto: {arquivo_zip}")
+        return arquivo_zip
 
 
 def repo_padrao() -> str:
