@@ -34,11 +34,11 @@ FabricaCLI/
 
 - `python/` e `git/` ficam no `.gitignore`, então **não entram no repositório**. Binários no Git incham o histórico para sempre, e cada troca de versão somaria dezenas de MB.
 - Por serem ignoradas, o `reset --hard` das atualizações **não toca** nessas pastas.
-- Elas chegam à máquina por um **pacote de instalação** (`.zip`), gerado por `scripts/montar_pacote.py`.
+- Elas chegam à máquina por um **pacote de instalação** gerado por `scripts/montar_pacote.py`: `.zip` no Windows e `.tar.gz` no Linux.
 
 ### 3. Pacote de instalação
 
-O script `scripts/montar_pacote.py` roda na máquina de quem publica (com internet) e gera `FabricaCLI-<commit>.zip`, contendo:
+O script `scripts/montar_pacote.py` roda na máquina de quem publica (com internet) e gera `FabricaCLI-<commit>-windows.zip` e `FabricaCLI-<commit>-linux.tar.gz`, contendo:
 
 1. o **clone** do repositório (com `.git`, apontando para o remoto oficial), na branch escolhida;
 2. o **Python embeddable** em `python/`, com o `._pth` ajustado para usar `Lib\site-packages`;
@@ -54,7 +54,8 @@ Os arquivos baixados são conferidos por **SHA-256**. Se o hash não bater, a mo
 
 | Componente | Versão | Observação |
 |---|---|---|
-| Python embeddable | **3.14.10** (64-bit) | Série 3.14: estável e madura. O `environment.yml` de desenvolvimento passa para 3.14 |
+| Python embeddable (Windows) | **3.14.10** (64-bit) | Série 3.14: estável e madura. O `environment.yml` de desenvolvimento passa para 3.14 |
+| Python portátil (Linux) | **3.14.7** (python-build-standalone `20260924`, x86_64) | Versão 3.14 mais recente disponível nesse projeto em 30/11/2026. Mesma série do Windows |
 | MinGit | **2.56.0.4** (64-bit) | Inclui o Git Credential Manager (credencial salva no Windows) |
 
 Trocar de versão = alterar as constantes do script, montar um pacote novo e redistribuir. **O updater não atualiza o Python nem o Git.**
@@ -72,6 +73,23 @@ O updater usa o `git\cmd\git.exe` da própria instalação quando existe. Caso c
 
 O README e o roteiro de validação passam a separar os dois casos.
 
+### 7. Linux (adendo de 30/11/2026)
+
+**Decisão do mantenedor:** o FabricaCLI precisa rodar em Windows **e** Linux. No Linux, o **Git pode ser pré-requisito**, porque a instalação é feita uma vez só, por clone ou cópia via pen drive.
+
+Diagnóstico que motivou um pacote Linux próprio, em vez de usar o Python do sistema:
+
+- uma máquina recém-formatada não tem o `rich`, e instalar exigiria internet;
+- Ubuntu 23.04+ e Debian 12+ **bloqueiam `pip install`** no Python do sistema (PEP 668, `externally-managed-environment`), o que quebraria a instalação de dependências pelo updater.
+
+Decisões:
+
+- **Pacote Linux** (`.tar.gz`) com o Python do **python-build-standalone** (compilação portátil e relocável, sem a marca `EXTERNALLY-MANAGED`; o pip funciona). As dependências vão já instaladas (wheels `manylinux`).
+- **Git do sistema**: o updater usa o `git` do PATH. Sem Git, o programa funciona e só avisa (no inicializador e no menu).
+- **Inicializador `FabricaCLI.sh`**, versionado com LF e bit de execução. Usa só `python/bin/python3` da própria pasta, igual ao `.bat`.
+- **`.tar.gz` em vez de `.zip`**, porque preserva permissões de execução e links simbólicos. Por isso o pacote Linux só pode ser montado no Linux ou no WSL.
+- Validado com uma montagem real e execução de ponta a ponta no Linux: primeira execução, plugin carregado da própria pasta, 🔔 e atualização com o pip do Python portátil.
+
 ## Alternativas consideradas
 
 - **Versionar `python/` no repositório:** a instalação seria um simples clone, mas o repositório ficaria com dezenas de MB de binários para sempre. Também foi descartada porque o clone exigiria Git na máquina, justamente o que ela não tem.
@@ -83,4 +101,4 @@ O README e o roteiro de validação passam a separar os dois casos.
 - Uma máquina nova recebe o `.zip` (pen drive ou pasta de rede) e funciona sem internet.
 - Atualizações de código e de plugins continuam pelo updater. Mudanças de Python ou Git exigem um pacote novo.
 - **Em aberto (da especificação, seção 6):** autenticação no repositório. O MinGit usa o Git Credential Manager, então, se o repositório for privado, cada máquina precisa de um login, feito uma vez no "Atualizar Sistema". A validação em outro computador (rodada 2 de `docs/validacao-atualizacao.md`) deve confirmar esse fluxo.
-- Só Windows 64-bit nesta versão. No Linux, segue valendo o Python do sistema (especificação v2, seção 1).
+- Windows 64-bit e Linux x86_64. Ver a seção 7.

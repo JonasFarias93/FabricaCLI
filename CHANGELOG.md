@@ -35,6 +35,7 @@ O formato segue as recomendações de Keep a Changelog, adaptado às necessidade
 - `montar_pacote.py` monta numa pasta temporária e grava só o `.zip` na saída, para funcionar no WSL com saída em `/mnt/<drive>`. O clone do pacote usa `core.filemode=false`.
 - O pacote sempre aponta para o repositório por HTTPS, mesmo quando quem publica usa SSH (encontrado na validação: `Permission denied (publickey)` no Windows).
 - Plugin `teste_atualizacao`, usado na validação do sistema de atualização (`docs/validacao-atualizacao.md`).
+- Pacote Linux (`FabricaCLI-<commit>-linux.tar.gz`) com Python portátil 3.14.7 (python-build-standalone) e inicializador `FabricaCLI.sh`. O Git do sistema é pré-requisito. O `montar_pacote.py` ganha `--plataforma windows|linux|todas`, e os pacotes passam a se chamar `-windows.zip` e `-linux.tar.gz`.
 - Updater usa o Git embutido (`git/cmd/git.exe`) quando existe. A verificação da abertura tem limite de 10s e nunca abre janela de login.
 - `core/utils.py`: `definir_caminho_dados()` / `caminho_dados()` para registrar a pasta de dados de trabalho, e `sistema_atual()`.
 

@@ -8,6 +8,8 @@ simulado (os comandos são registrados, não executados).
 
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -96,7 +98,7 @@ class TestMontagem:
 
     def test_estrutura_do_pacote(self, tmp_path, origem, pip_registrado):
         montar(tmp_path, origem, pip_registrado, gerar_zip=False)
-        raiz = tmp_path / "dist" / "FabricaCLI"
+        raiz = tmp_path / "dist" / "FabricaCLI-windows"
 
         assert (raiz / "main.py").is_file()
         assert (raiz / ".git").is_dir()
@@ -108,7 +110,7 @@ class TestMontagem:
     def test_pth_ativa_site_packages(self, tmp_path, origem, pip_registrado):
         montar(tmp_path, origem, pip_registrado, gerar_zip=False)
 
-        linhas = (tmp_path / "dist" / "FabricaCLI" / "python" / "python314._pth").read_text().splitlines()
+        linhas = (tmp_path / "dist" / "FabricaCLI-windows" / "python" / "python314._pth").read_text().splitlines()
         assert linhas == ["python314.zip", ".", "Lib\\site-packages", "import site"]
 
     def test_pip_instala_pip_e_dependencias_do_nucleo_e_plugins_para_windows(
@@ -129,7 +131,7 @@ class TestMontagem:
 
     def test_pacote_e_uma_instalacao_valida_para_o_updater(self, tmp_path, origem, pip_registrado, monkeypatch):
         montar(tmp_path, origem, pip_registrado, gerar_zip=False)
-        raiz = tmp_path / "dist" / "FabricaCLI"
+        raiz = tmp_path / "dist" / "FabricaCLI-windows"
 
         info = Updater(raiz).descrever()
         assert info.branch_local == "main"
@@ -144,7 +146,7 @@ class TestMontagem:
     def test_branch_de_atualizacao_grava_config_local(self, tmp_path, origem, pip_registrado):
         montar(tmp_path, origem, pip_registrado, gerar_zip=False, branch_atualizacao="dev")
 
-        config = json.loads((tmp_path / "dist" / "FabricaCLI" / "config.local.json").read_text())
+        config = json.loads((tmp_path / "dist" / "FabricaCLI-windows" / "config.local.json").read_text())
         assert config == {"atualizacao": {"branch": "dev"}}
 
     def test_gera_zip_com_tudo_dentro_de_fabricacli(self, tmp_path, origem, pip_registrado):
@@ -179,7 +181,7 @@ class TestPastaTemporaria:
 
     def test_pacote_ignora_bit_de_execucao(self, tmp_path, origem, pip_registrado):
         montar(tmp_path, origem, pip_registrado, gerar_zip=False)
-        raiz = tmp_path / "dist" / "FabricaCLI"
+        raiz = tmp_path / "dist" / "FabricaCLI-windows"
 
         valor = subprocess.run(["git", "-C", str(raiz), "config", "core.filemode"],
                                capture_output=True, text=True).stdout.strip()
@@ -205,7 +207,7 @@ class TestSegurancaERepeticao:
             mp.montar(tmp_path / "dist", origem["remoto"], python=adulterado, mingit=origem["mingit"],
                       baixar=origem["baixar"], executar=executar)
 
-        assert not (tmp_path / "dist" / "FabricaCLI").exists()
+        assert not (tmp_path / "dist" / "FabricaCLI-windows").exists()
         assert not (tmp_path / "dist" / "_cache" / adulterado.arquivo).exists()
 
     def test_reaproveita_downloads_do_cache(self, tmp_path, origem, pip_registrado):
@@ -334,3 +336,191 @@ class TestArquivosDoProjeto:
         assert ignorado("git/cmd/git.exe")
         assert ignorado("dist/FabricaCLI-abc1234.zip")
         assert not ignorado("plugins/meu_plugin/git/arquivo.py")
+
+
+# --- pacote Linux --------------------------------------------------------------------------
+
+def criar_tar_python_linux(caminho: Path) -> mp.Componente:
+    """tar.gz com a mesma estrutura do python-build-standalone (python/bin/python3 -> python3.14)."""
+    import io
+    import tarfile
+
+    with tarfile.open(caminho, "w:gz") as tf:
+        for nome, conteudo, modo in [
+            ("python/bin/python3.14", b"#!/bin/sh\necho python\n", 0o755),
+            ("python/lib/python3.14/os.py", b"# stdlib\n", 0o644),
+        ]:
+            info = tarfile.TarInfo(nome)
+            info.size, info.mode = len(conteudo), modo
+            tf.addfile(info, io.BytesIO(conteudo))
+        link = tarfile.TarInfo("python/bin/python3")
+        link.type, link.linkname = tarfile.SYMTYPE, "python3.14"
+        tf.addfile(link)
+    return mp.Componente("Python Linux (teste)", "3.14.7", f"https://exemplo/{caminho.name}",
+                         hashlib.sha256(caminho.read_bytes()).hexdigest())
+
+
+@pytest.fixture
+def python_linux(tmp_path, origem):
+    comp = criar_tar_python_linux(tmp_path / "servidor" / "cpython-3.14.7-linux.tar.gz")
+    return comp
+
+
+def montar_linux(tmp_path, origem, pip_registrado, python_linux, **kwargs):
+    _, executar = pip_registrado
+    return mp.montar(tmp_path / "dist", origem["remoto"], plataforma=mp.LINUX, python=python_linux,
+                     baixar=origem["baixar"], executar=executar, **kwargs)
+
+
+class TestPacoteLinux:
+
+    def test_estrutura_sem_git_embutido(self, tmp_path, origem, pip_registrado, python_linux):
+        raiz = montar_linux(tmp_path, origem, pip_registrado, python_linux, gerar_zip=False)
+
+        assert raiz.name == "FabricaCLI-linux"
+        assert (raiz / "python" / "bin" / "python3").is_symlink()
+        assert os.access(raiz / "python" / "bin" / "python3.14", os.X_OK)
+        assert (raiz / "python" / "lib" / "python3.14" / "site-packages").is_dir()
+        assert not (raiz / "git").exists()  # no Linux, Git do sistema
+        assert origem["baixados"] == [python_linux.url]  # MinGit não é baixado
+
+    def test_pip_instala_wheels_linux_no_site_packages_do_python_portatil(
+        self, tmp_path, origem, pip_registrado, python_linux
+    ):
+        montar_linux(tmp_path, origem, pip_registrado, python_linux, gerar_zip=False)
+
+        [comando] = pip_registrado[0]
+        plataformas = [comando[i + 1] for i, arg in enumerate(comando) if arg == "--platform"]
+        assert plataformas == ["manylinux_2_28_x86_64", "manylinux2014_x86_64"]
+        destino = Path(comando[comando.index("--target") + 1])
+        assert destino.parts[-5:] == ("FabricaCLI", "python", "lib", "python3.14", "site-packages")
+        assert comando[-3:] == ["pip", "rich>=13", "pypdf>=4"]
+
+    def test_tar_gz_preserva_execucao_e_links(self, tmp_path, origem, pip_registrado, python_linux):
+        import tarfile
+
+        arquivo = montar_linux(tmp_path, origem, pip_registrado, python_linux)
+
+        assert arquivo.name.endswith("-linux.tar.gz")
+        with tarfile.open(arquivo) as tf:
+            membros = {m.name: m for m in tf.getmembers()}
+        assert membros["FabricaCLI/python/bin/python3.14"].mode & 0o111
+        assert membros["FabricaCLI/python/bin/python3"].issym()
+        assert "FabricaCLI/.git/HEAD" in membros
+        assert all(m.uid == 0 and m.uname == "" for m in membros.values())
+
+    def test_pacote_linux_mantem_filemode_padrao(self, tmp_path, origem, pip_registrado, python_linux):
+        raiz = montar_linux(tmp_path, origem, pip_registrado, python_linux, gerar_zip=False)
+
+        valor = subprocess.run(["git", "-C", str(raiz), "config", "core.filemode"],
+                               capture_output=True, text=True).stdout.strip()
+        assert valor == "true"
+
+    def test_no_windows_recusa_gerar_pacote_linux(self, tmp_path, origem, python_linux, monkeypatch):
+        monkeypatch.setattr(mp, "eh_windows", lambda: True)
+
+        with pytest.raises(mp.MontagemError, match="Linux ou no WSL"):
+            mp.montar(tmp_path / "dist", origem["remoto"], plataforma=mp.LINUX, python=python_linux,
+                      baixar=origem["baixar"])
+
+    def test_tar_sem_python3_e_rejeitado(self, tmp_path, origem, pip_registrado):
+        import io
+        import tarfile
+
+        caminho = tmp_path / "servidor" / "errado.tar.gz"
+        with tarfile.open(caminho, "w:gz") as tf:
+            info = tarfile.TarInfo("outra_coisa/arquivo")
+            info.size = 1
+            tf.addfile(info, io.BytesIO(b"x"))
+        comp = mp.Componente("x", "3.14.7", "https://exemplo/errado.tar.gz",
+                             hashlib.sha256(caminho.read_bytes()).hexdigest())
+
+        with pytest.raises(mp.MontagemError, match="python/bin/python3"):
+            montar_linux(tmp_path, origem, pip_registrado, comp, gerar_zip=False)
+
+
+class TestEscolhaDePlataformas:
+
+    def test_todas_no_linux_gera_windows_e_linux(self, monkeypatch):
+        monkeypatch.setattr(mp, "eh_windows", lambda: False)
+        assert mp.plataformas_escolhidas("todas") == [mp.WINDOWS, mp.LINUX]
+
+    def test_todas_no_windows_gera_so_windows(self, monkeypatch):
+        monkeypatch.setattr(mp, "eh_windows", lambda: True)
+        assert mp.plataformas_escolhidas("todas") == [mp.WINDOWS]
+
+    def test_main_monta_cada_plataforma(self, tmp_path, monkeypatch):
+        chamadas = []
+        monkeypatch.setattr(mp, "eh_windows", lambda: False)
+        monkeypatch.setattr(mp, "montar", lambda *a, **k: chamadas.append(a[4].nome))
+
+        assert mp.main(["--saida", str(tmp_path), "--repo", "x"]) == 0
+        assert chamadas == ["windows", "linux"]
+
+    def test_versao_fixa_do_python_linux(self):
+        assert mp.PYTHON_LINUX.versao == "3.14.7"
+        assert mp.PYTHON_LINUX.arquivo == "cpython-3.14.7+20260924-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+        assert mp.LINUX.site_packages("3.14.7") == "python/lib/python3.14/site-packages"
+
+
+# --- inicializador Linux ---------------------------------------------------------------------
+
+def copiar_inicializador(destino: Path) -> Path:
+    destino.mkdir(parents=True, exist_ok=True)
+    sh = destino / "FabricaCLI.sh"
+    shutil.copy(RAIZ_PROJETO / "FabricaCLI.sh", sh)
+    sh.chmod(0o755)
+    return sh
+
+
+class TestInicializadorLinux:
+
+    def test_sem_python_embutido_para_com_mensagem(self, tmp_path):
+        sh = copiar_inicializador(tmp_path / "instalacao")
+
+        proc = subprocess.run([str(sh)], capture_output=True, text=True)
+
+        assert proc.returncode == 1
+        assert "Python embutido não encontrado" in proc.stderr
+
+    def test_executa_main_com_o_python_da_propria_pasta_de_qualquer_diretorio(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        python = raiz / "python" / "bin" / "python3"
+        python.parent.mkdir(parents=True)
+        python.write_text('#!/bin/sh\necho "PYTHON=$0"; echo "ARGS=$*"; echo "UTF8=$PYTHONUTF8"\n')
+        python.chmod(0o755)
+        (tmp_path / "outro").mkdir()
+
+        proc = subprocess.run([str(sh), "--teste"], capture_output=True, text=True, cwd=tmp_path / "outro")
+
+        assert proc.returncode == 0, proc.stderr
+        assert f"PYTHON={python}" in proc.stdout
+        assert f"ARGS={raiz / 'main.py'} --teste" in proc.stdout
+        assert "UTF8=1" in proc.stdout
+
+    def test_avisa_quando_git_nao_esta_instalado(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        python = raiz / "python" / "bin" / "python3"
+        python.parent.mkdir(parents=True)
+        python.write_text("#!/bin/sh\nexit 0\n")
+        python.chmod(0o755)
+        bin_vazio = tmp_path / "bin_sem_git"
+        bin_vazio.mkdir()
+        for ferramenta in ("dirname",):
+            (bin_vazio / ferramenta).symlink_to(shutil.which(ferramenta))
+
+        proc = subprocess.run(["/bin/sh", str(sh)], capture_output=True, text=True,
+                              env={"PATH": str(bin_vazio)})
+
+        assert proc.returncode == 0
+        assert "Git não encontrado" in proc.stderr
+
+    def test_versionado_com_lf_e_bit_de_execucao(self):
+        conteudo = (RAIZ_PROJETO / "FabricaCLI.sh").read_bytes()
+        assert b"\r\n" not in conteudo
+        assert conteudo.startswith(b"#!/bin/sh\n")
+        modo = subprocess.run(["git", "-C", str(RAIZ_PROJETO), "ls-files", "-s", "FabricaCLI.sh"],
+                              capture_output=True, text=True).stdout.split(" ")[0]
+        assert modo == "100755"

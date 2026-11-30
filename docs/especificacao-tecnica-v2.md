@@ -57,7 +57,7 @@ dados/                          ← FORA do Git. Caminho definido em config.loca
     └── saida/
 ```
 
-> **Implementação:** ver [ADR-0003](adr/0003-distribuicao-portatil.md) e `docs/distribuicao.md`. `python/` e `git/` (MinGit) ficam fora do repositório e chegam pelo pacote `.zip` gerado por `scripts/montar_pacote.py`. O Python fixado é o 3.14.10.
+> **Implementação:** ver [ADR-0003](adr/0003-distribuicao-portatil.md) e `docs/distribuicao.md`. `python/` e `git/` (MinGit) ficam fora do repositório e chegam pelo pacote gerado por `scripts/montar_pacote.py`: `.zip` para Windows (Python 3.14.10 embeddable + MinGit) e `.tar.gz` para Linux (Python 3.14.7 do python-build-standalone; Git do sistema).
 
 ### Por que Python embutido
 

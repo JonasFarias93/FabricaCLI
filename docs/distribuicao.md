@@ -1,25 +1,51 @@
-# Distribuição e instalação (Windows)
+# Distribuição e instalação (Windows e Linux)
 
 Decisões e justificativas: [ADR-0003](adr/0003-distribuicao-portatil.md).
 
-## Instalar numa máquina (sem Python, sem Git, sem internet)
+A instalação é feita **uma vez por máquina**. Depois disso, a própria instalação se atualiza pelo repositório (`[A] Atualizar Sistema`). Um pacote novo só é necessário quando trocamos a versão do Python ou do MinGit.
 
-1. Copie o arquivo `FabricaCLI-<commit>.zip` para a máquina (pen drive ou pasta de rede).
+| | Windows 64-bit | Linux x86_64 |
+|---|---|---|
+| Pacote | `FabricaCLI-<commit>-windows.zip` | `FabricaCLI-<commit>-linux.tar.gz` |
+| Python | embutido (embeddable 3.14.10) | embutido (python-build-standalone 3.14.7) |
+| Git | embutido (MinGit) | **do sistema** (pré-requisito) |
+| Inicializador | `FabricaCLI.bat` | `FabricaCLI.sh` |
+
+## Instalar no Windows (sem Python, sem Git, sem internet)
+
+1. Copie `FabricaCLI-<commit>-windows.zip` para a máquina (pen drive ou pasta de rede).
 2. Descompacte numa pasta com permissão de escrita, por exemplo `D:\FabricaCLI\`.
 3. Dê dois cliques em **`FabricaCLI.bat`**.
 4. Na primeira execução, informe onde guardar a pasta `dados/` (Enter = ao lado da instalação).
 
-Não precisa de administrador nem de instalar nada. Sem internet, o programa abre normalmente e só avisa que não verificou atualizações.
+## Instalar no Linux (sem Python, sem internet; com Git)
 
-> Se o `FabricaCLI.bat` disser "Python embutido não encontrado", a pasta não veio do pacote (por exemplo, é um clone do repositório). Use o `.zip` gerado pelo script abaixo.
+1. Garanta que o Git está instalado: `git --version`. Se não estiver, instale com o gerenciador da distribuição (ex.: `sudo apt install git`). Esse é o único pré-requisito, e só é necessário para atualizar: sem Git, o programa funciona, mas não se atualiza.
+2. Copie `FabricaCLI-<commit>-linux.tar.gz` para a máquina e extraia **na máquina de destino**:
+   ```bash
+   tar xzf FabricaCLI-<commit>-linux.tar.gz -C ~/
+   ```
+3. Execute:
+   ```bash
+   ~/FabricaCLI/FabricaCLI.sh
+   ```
+4. Na primeira execução, informe onde guardar a pasta `dados/`.
 
-## Gerar o pacote (quem publica)
+> **Pen drive:** copie o **arquivo `.tar.gz`**, não a pasta extraída. Pen drives em FAT32/exFAT não guardam as permissões de execução nem os links simbólicos do Python. Se a pasta já foi copiada assim, extraia o `.tar.gz` de novo direto no disco da máquina.
 
-Requisitos: internet, Git e Python 3.10+ com pip (o ambiente Conda de desenvolvimento serve).
+Nos dois sistemas: não precisa de administrador, e sem internet o programa abre normalmente, só avisando que não verificou atualizações. Se o inicializador disser "Python embutido não encontrado", a pasta não veio do pacote (por exemplo, é um clone do repositório).
+
+## Gerar os pacotes (quem publica)
+
+Requisitos: internet, Git e Python 3.10+ com pip (o ambiente Conda de desenvolvimento serve). **O pacote Linux precisa ser gerado no Linux ou no WSL**, porque o Windows não preserva os links simbólicos e as permissões de execução. No Windows, o script gera só o pacote Windows.
 
 ```bash
-# versão de produção (branch main)
+# produção (branch main), Windows e Linux
 python scripts/montar_pacote.py
+
+# só uma plataforma
+python scripts/montar_pacote.py --plataforma windows
+python scripts/montar_pacote.py --plataforma linux
 
 # máquina de teste: empacota a dev e configura a instalação para atualizar da dev
 python scripts/montar_pacote.py --branch dev --branch-atualizacao dev
@@ -29,33 +55,35 @@ O resultado fica em `dist/` (ignorado pelo Git):
 
 ```text
 dist/
-├── _cache/                    ← downloads reaproveitados nas próximas montagens
-└── FabricaCLI-<commit>.zip    ← para distribuir
+├── _cache/                              ← downloads reaproveitados nas próximas montagens
+├── FabricaCLI-<commit>-windows.zip
+└── FabricaCLI-<commit>-linux.tar.gz
 ```
 
-A montagem acontece numa pasta temporária do sistema, e só o `.zip` vai para a saída. Por isso a saída pode ficar num drive do Windows visto pelo WSL (ex.: `--saida /mnt/d/pacotes`). Com `--sem-zip`, o script gera a pasta `FabricaCLI/` em vez do zip, mas no WSL use essa opção só numa pasta do Linux.
+A montagem acontece numa pasta temporária do sistema, e só o arquivo compactado vai para a saída. Por isso a saída pode ficar num drive do Windows visto pelo WSL (ex.: `--saida /mnt/d/pacotes`). No WSL, o jeito mais simples de abrir a pasta no Windows é `explorer.exe dist`.
 
-No WSL, o jeito mais simples de levar o zip ao Windows é `explorer.exe dist`.
+O script, para cada plataforma:
 
-O script:
-
-1. baixa o **Python embeddable 3.14.10** e o **MinGit 2.56.0.4** e confere o **SHA-256** (se o hash não bater, interrompe sem montar nada);
-2. clona o repositório na branch escolhida (com `core.filemode=false`, porque o NTFS não guarda o bit de execução);
-3. extrai o Python em `python/` e ajusta o `python314._pth` para usar `Lib\site-packages`;
-4. instala o **pip** e as dependências do núcleo e dos plugins (wheels para Windows 64-bit);
-5. extrai o MinGit em `git/`;
-6. grava o `config.local.json` (só com `--branch-atualizacao`) e gera o `.zip`.
+1. baixa o Python portátil (e, no Windows, o MinGit) e confere o **SHA-256**. Se o hash não bater, interrompe sem montar nada;
+2. clona o repositório na branch escolhida e grava o endereço do pacote como **HTTPS**;
+3. instala o Python em `python/`. No Windows, também ajusta o `python314._pth` para usar `Lib\site-packages` e usa `core.filemode=false`, porque o NTFS não guarda o bit de execução;
+4. instala o **pip** e as dependências do núcleo e dos plugins (wheels da plataforma alvo);
+5. no Windows, extrai o MinGit em `git/`;
+6. grava o `config.local.json` (só com `--branch-atualizacao`) e compacta: `.zip` para Windows, `.tar.gz` para Linux (preserva permissões e links).
 
 Outras opções: `python scripts/montar_pacote.py --ajuda`.
 
 ## Trocar a versão do Python ou do MinGit
 
-1. Atualize as constantes `PYTHON` e `MINGIT` em `scripts/montar_pacote.py`, com versão, URL e **SHA-256 copiado da página oficial**.
-2. Atualize o ADR-0003 e o `environment.yml`.
-3. Gere um pacote novo e redistribua. O updater **não** atualiza o Python nem o Git.
+1. Atualize as constantes `PYTHON_WINDOWS`, `PYTHON_LINUX` ou `MINGIT` em `scripts/montar_pacote.py`, com versão, URL e **SHA-256 copiado da fonte oficial**: a página da versão no python.org, o `SHA256SUMS` da release do python-build-standalone ou a página da release do Git for Windows.
+2. Mantenha Windows e Linux na **mesma série** do Python (hoje, 3.14).
+3. Atualize o ADR-0003 e o `environment.yml`.
+4. Gere pacotes novos e redistribua. O updater **não** atualiza o Python nem o Git.
 
 ## Credenciais do repositório
 
 O pacote **sempre se atualiza por HTTPS**. Se quem publica clona por SSH (`git@github.com:...`), o script clona com o acesso SSH dessa pessoa, mas grava `https://github.com/...` como `origin` do pacote. As máquinas da sala não têm chave SSH.
 
-O MinGit inclui o Git Credential Manager. Se o repositório for privado, o primeiro "Atualizar Sistema" de cada máquina pode abrir a janela de login do GitHub. A credencial fica salva no Windows. A verificação da abertura **nunca** abre essa janela: sem credencial, ela só mostra um aviso.
+- **Windows:** o MinGit inclui o Git Credential Manager. Se o repositório for privado, o primeiro "Atualizar Sistema" de cada máquina pode abrir a janela de login do GitHub, e a credencial fica salva no Windows.
+- **Linux:** usa a configuração de credenciais do Git do sistema.
+- A verificação da abertura **nunca** pede login: sem credencial, ela só mostra um aviso.

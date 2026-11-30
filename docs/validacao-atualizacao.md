@@ -40,10 +40,12 @@ Commit inicial: `__________`
 No projeto de desenvolvimento:
 
 ```bash
-python scripts/montar_pacote.py --branch dev --branch-atualizacao dev
+python scripts/montar_pacote.py --plataforma windows --branch dev --branch-atualizacao dev
 ```
 
-Descompacte `dist/FabricaCLI-<commit>.zip` em `D:\teste\` (vai criar `D:\teste\FabricaCLI\`).
+No Linux, use `--plataforma linux`, extraia o `.tar.gz` e abra pelo `FabricaCLI.sh` (ver `docs/distribuicao.md`).
+
+Descompacte `dist/FabricaCLI-<commit>-windows.zip` em `D:\teste\` (vai criar `D:\teste\FabricaCLI\`).
 
 - [ ] A montagem terminou com "Pronto" e o `<commit>` do nome do zip é o do passo 1
 - [ ] Existem `D:\teste\FabricaCLI\python\python.exe` e `D:\teste\FabricaCLI\git\cmd\git.exe`

@@ -50,7 +50,10 @@ Nesta etapa estão sendo definidos:
 
 ### Na sala de configuração (instalação)
 
-Descompacte o pacote `FabricaCLI-<commit>.zip` e dê dois cliques em **`FabricaCLI.bat`**. O pacote já traz o Python e o Git embutidos: não precisa instalar nada, ter administrador nem internet. Detalhes em `docs/distribuicao.md`.
+- **Windows:** descompacte `FabricaCLI-<commit>-windows.zip` e dê dois cliques em **`FabricaCLI.bat`**. Python e Git vêm embutidos.
+- **Linux:** extraia `FabricaCLI-<commit>-linux.tar.gz` e rode **`FabricaCLI.sh`**. O Python vem embutido, e o Git é o do sistema.
+
+Não precisa ter administrador nem internet. Detalhes em `docs/distribuicao.md`.
 
 ### No desenvolvimento
 
@@ -59,7 +62,7 @@ conda env create -f environment.yml   # primeira vez
 conda activate fabricacli
 python main.py
 python -m pytest                       # testes
-python scripts/montar_pacote.py        # gera o pacote de instalação em dist/
+python scripts/montar_pacote.py        # gera os pacotes Windows e Linux em dist/
 ```
 
 Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`.
