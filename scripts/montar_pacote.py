@@ -210,7 +210,15 @@ def montar(
         if not forcar:
             raise MontagemError(f"{raiz} já existe. Use --forcar para substituir.")
         shutil.rmtree(raiz)
-    saida.mkdir(parents=True, exist_ok=True)
+    try:
+        saida.mkdir(parents=True, exist_ok=True)
+    except OSError as erro:
+        raise MontagemError(
+            f"Não foi possível criar a pasta de saída '{saida}': {erro.strerror}.\n"
+            "No WSL, um drive do Windows só aparece em /mnt/<letra> se estiver montado "
+            "(ex.: sudo mount -t drvfs D: /mnt/d). Ou gere em dist/ e copie pelo Windows "
+            "(explorer.exe dist)."
+        ) from erro
 
     # Downloads primeiro: se um hash falhar, nada foi montado ainda.
     zip_python = obter_componente(python, cache, baixar)

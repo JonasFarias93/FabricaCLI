@@ -184,6 +184,15 @@ class TestSegurancaERepeticao:
         with pytest.raises(mp.MontagemError, match="--forcar"):
             montar(tmp_path, origem, pip_registrado, gerar_zip=False)
 
+    def test_pasta_de_saida_inacessivel_vira_erro_claro(self, tmp_path, origem, pip_registrado):
+        bloqueio = tmp_path / "arquivo"
+        bloqueio.write_text("x")  # um arquivo no lugar da pasta: mkdir falha
+        _, executar = pip_registrado
+
+        with pytest.raises(mp.MontagemError, match="Não foi possível criar a pasta de saída"):
+            mp.montar(bloqueio / "dist", origem["remoto"], python=origem["python"],
+                      mingit=origem["mingit"], baixar=origem["baixar"], executar=executar)
+
     def test_falha_do_pip_interrompe_a_montagem(self, tmp_path, origem):
         def executar(comando):
             if comando[1:3] == ["-m", "pip"]:
