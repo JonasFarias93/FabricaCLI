@@ -9,7 +9,7 @@ from core.base_plugin import BasePlugin
 class TesteAtualizacao(BasePlugin):
     nome = "Teste de Atualização"
     descricao = "Mostra de onde o FabricaCLI está rodando (validação do updater)"
-    versao = "1.0.0"
+    versao = "1.0.1"
 
     def executar(self, opcao=None):
         nucleo = Path(core.base_plugin.__file__).resolve().parent
