@@ -116,6 +116,21 @@ def obter_componente(comp: Componente, cache: Path, baixar: Baixador) -> Path:
     return arquivo
 
 
+def url_https(url: str) -> str:
+    """
+    Converte endereço SSH do GitHub para HTTPS. Máquinas da sala não têm chave SSH;
+    por HTTPS o Git embutido usa o Git Credential Manager (ou nem pede login, se o
+    repositório for público). Outros formatos (HTTPS, caminho local) ficam como estão.
+    """
+    for prefixo in ("git@github.com:", "ssh://git@github.com/"):
+        if url.startswith(prefixo):
+            caminho = url[len(prefixo):]
+            if not caminho.endswith(".git"):
+                caminho += ".git"
+            return f"https://github.com/{caminho}"
+    return url
+
+
 def clonar(repo: str, branch: str, destino: Path, executar: Executor) -> None:
     log(f"Clonando {repo} (branch {branch})...")
     executar(["git", "clone", "--branch", branch, repo, str(destino)])
@@ -211,6 +226,7 @@ def montar(
     """
     saida = Path(saida).resolve()
     pasta_final = saida / "FabricaCLI"
+    repo_pacote = url_https(repo)
     cache = saida / "_cache"
 
     if not gerar_zip and pasta_final.exists():
@@ -234,7 +250,12 @@ def montar(
     with tempfile.TemporaryDirectory(prefix="fabricacli-", ignore_cleanup_errors=True) as temporaria:
         raiz = Path(temporaria) / "FabricaCLI"
 
+        # Clona pelo endereço de quem publica (ex.: SSH, que funciona no WSL), mas o
+        # pacote fica apontando para HTTPS: as máquinas da sala não têm chave SSH.
         clonar(repo, branch, raiz, executar)
+        if repo_pacote != repo:
+            executar(["git", "-C", str(raiz), "remote", "set-url", "origin", repo_pacote])
+            log(f"Pacote vai se atualizar por HTTPS: {repo_pacote}")
         # O pacote roda no Windows (NTFS não guarda o bit de execução): sem isso,
         # arquivos executáveis do repositório apareceriam como modificados.
         executar(["git", "-C", str(raiz), "config", "core.filemode", "false"])

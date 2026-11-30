@@ -265,6 +265,43 @@ class TestUnidades:
         with pytest.raises(mp.MontagemError):
             mp.configurar_pth(tmp_path)
 
+    @pytest.mark.parametrize("url, esperado", [
+        ("git@github.com:JonasFarias93/FabricaCLI.git", "https://github.com/JonasFarias93/FabricaCLI.git"),
+        ("git@github.com:JonasFarias93/FabricaCLI", "https://github.com/JonasFarias93/FabricaCLI.git"),
+        ("ssh://git@github.com/JonasFarias93/FabricaCLI.git", "https://github.com/JonasFarias93/FabricaCLI.git"),
+        ("https://github.com/JonasFarias93/FabricaCLI.git", "https://github.com/JonasFarias93/FabricaCLI.git"),
+        ("/srv/remoto.git", "/srv/remoto.git"),
+    ])
+    def test_url_https(self, url, esperado):
+        assert mp.url_https(url) == esperado
+
+    def test_clona_pelo_endereco_original_e_pacote_aponta_para_https(self, tmp_path, origem):
+        ssh = "git@github.com:JonasFarias93/FabricaCLI.git"
+        clonados = []
+
+        def executar(comando):
+            if comando[:2] == ["git", "clone"]:
+                clonados.append(comando[-2])
+                comando = [*comando[:-2], origem["remoto"], comando[-1]]  # sem rede no teste
+            if comando[1:3] == ["-m", "pip"]:
+                return
+            mp.executar_padrao(comando)
+
+        raiz = mp.montar(tmp_path / "dist", ssh, python=origem["python"], mingit=origem["mingit"],
+                         baixar=origem["baixar"], executar=executar, gerar_zip=False)
+
+        assert clonados == [ssh]  # quem publica usa o próprio acesso (SSH)
+        url = subprocess.run(["git", "-C", str(raiz), "remote", "get-url", "origin"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        assert url == "https://github.com/JonasFarias93/FabricaCLI.git"
+
+    def test_endereco_https_ou_local_nao_e_alterado(self, tmp_path, origem, pip_registrado):
+        raiz = montar(tmp_path, origem, pip_registrado, gerar_zip=False)
+
+        url = subprocess.run(["git", "-C", str(raiz), "remote", "get-url", "origin"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        assert url == origem["remoto"]
+
     @pytest.mark.parametrize("versao, curta", [("3.14.10", "3.14"), ("3.15.0", "3.15")])
     def test_versao_curta(self, versao, curta):
         assert mp.versao_curta(versao) == curta

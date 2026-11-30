@@ -48,6 +48,7 @@ Descompacte `dist/FabricaCLI-<commit>.zip` em `D:\teste\` (vai criar `D:\teste\F
 - [ ] A montagem terminou com "Pronto" e o `<commit>` do nome do zip é o do passo 1
 - [ ] Existem `D:\teste\FabricaCLI\python\python.exe` e `D:\teste\FabricaCLI\git\cmd\git.exe`
 - [ ] Existe `D:\teste\FabricaCLI\config.local.json` com `"branch": "dev"`
+- [ ] A montagem mostrou "Pacote vai se atualizar por HTTPS" (se o seu `origin` for SSH). Uma instalação apontando para `git@github.com:` falha na sala com `Permission denied (publickey)`
 
 > O `config.local.json` aponta a cópia para a `dev`. **Não** altere o `config.json` da cópia: ele é versionado e voltaria para `main` no primeiro `reset --hard`. O `config.local.json` está no `.gitignore`, sobrevive às atualizações e tem prioridade sobre o `config.json`.
 

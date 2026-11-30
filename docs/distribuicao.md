@@ -56,4 +56,6 @@ Outras opções: `python scripts/montar_pacote.py --ajuda`.
 
 ## Credenciais do repositório
 
+O pacote **sempre se atualiza por HTTPS**. Se quem publica clona por SSH (`git@github.com:...`), o script clona com o acesso SSH dessa pessoa, mas grava `https://github.com/...` como `origin` do pacote. As máquinas da sala não têm chave SSH.
+
 O MinGit inclui o Git Credential Manager. Se o repositório for privado, o primeiro "Atualizar Sistema" de cada máquina pode abrir a janela de login do GitHub. A credencial fica salva no Windows. A verificação da abertura **nunca** abre essa janela: sem credencial, ela só mostra um aviso.
