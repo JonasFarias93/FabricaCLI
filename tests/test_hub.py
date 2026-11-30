@@ -30,6 +30,7 @@ class InterfaceFalsa:
         self.markdowns: list[str] = []
         self.resultados = []
         self.erros_exibidos = []
+        self.diagnosticos = []
         self.perguntas_dados: list[Path] = []
         self.confirmacoes: list[str] = []
 
@@ -64,6 +65,9 @@ class InterfaceFalsa:
     def mostrar_erros_plugins(self, erros):
         self.erros_exibidos.append(erros)
 
+    def mostrar_diagnostico(self, itens):
+        self.diagnosticos.append(itens)
+
     def pausar(self):
         pass
 
@@ -77,8 +81,12 @@ class InterfaceFalsa:
 
 class UpdaterFalso:
 
+    ref_remota = "origin/main"
+    executavel_git = "git"
+
     def __init__(self, status=None, resultado=None, erro=None, ao_atualizar=None):
-        self.status = status or StatusAtualizacao(online=True, commit_local="a", commit_remoto="a")
+        self.status = status or StatusAtualizacao(online=True, commit_local="a", commit_remoto="a",
+                                                  versao_local="v0.01", versao_remota="v0.01")
         self.resultado = resultado or ResultadoAtualizacao("a", "a")
         self.erro = erro
         self.ao_atualizar = ao_atualizar
@@ -88,8 +96,12 @@ class UpdaterFalso:
         return self.status
 
     def descrever(self):
-        commit = self.resultado.commit_depois if self.chamadas_atualizar else self.status.commit_local
-        return InfoInstalacao(Path("/fabrica"), "origin/main", "main", (commit or "") + "0000000")
+        if self.chamadas_atualizar and not self.erro:
+            commit, versao = self.resultado.commit_depois, self.resultado.versao_depois
+        else:
+            commit, versao = self.status.commit_local, self.status.versao_local
+        return InfoInstalacao(Path("/fabrica"), "origin/main", "main", (commit or "") + "0000000",
+                              versao=versao, url_remoto="https://github.com/x/FabricaCLI.git")
 
     def atualizar(self):
         self.chamadas_atualizar += 1
@@ -247,7 +259,7 @@ class TestMenuPrincipal:
         Hub(raiz, ui, UpdaterFalso()).executar()
 
         assert ui.rotulos(0) == [
-            "Alfa — Descrição Alfa", "Bravo — Descrição Bravo", "Atualizar Sistema", "Sair",
+            "Alfa — Descrição Alfa", "Bravo — Descrição Bravo", "Atualizar Sistema", "Diagnóstico", "Sair",
         ]
 
     def test_avisa_atualizacao_disponivel(self, raiz, ja_configurado):
@@ -262,7 +274,7 @@ class TestMenuPrincipal:
 
     @pytest.mark.parametrize("status, trecho", [
         (StatusAtualizacao(online=False), "Modo offline"),
-        (StatusAtualizacao(online=True, erro="fetch falhou"), "fetch falhou"),
+        (StatusAtualizacao(online=True, erro="fetch falhou"), "detalhes em [D] Diagnóstico"),
     ])
     def test_cabecalho_mostra_offline_ou_erro(self, raiz, ja_configurado, status, trecho):
         ui = InterfaceFalsa("S")
@@ -271,13 +283,48 @@ class TestMenuPrincipal:
 
         assert any(trecho in linha for linha in ui.menus[0][2])
 
-    def test_cabecalho_identifica_a_instalacao(self, raiz, ja_configurado):
+    def test_titulo_mostra_versao_e_cabecalho_nao_mostra_commit(self, raiz, ja_configurado):
         ui = InterfaceFalsa("S")
 
         Hub(raiz, ui, UpdaterFalso()).executar()
 
-        assert ui.menus[0][2][0].startswith("Instalação: ")
-        assert "atualiza de origin/main" in ui.menus[0][2][0]
+        titulo, _, cabecalho = ui.menus[0]
+        assert titulo == "FabricaCLI v0.01"
+        assert not any("a000000" in linha or "commit" in linha or "origin/" in linha for linha in cabecalho)
+
+    def test_instalacao_sem_version_mostra_sem_versao(self, raiz, ja_configurado):
+        status = StatusAtualizacao(online=True, commit_local="a", commit_remoto="a")
+        ui = InterfaceFalsa("S")
+
+        Hub(raiz, ui, UpdaterFalso(status=status)).executar()
+
+        assert ui.menus[0][0] == "FabricaCLI sem versão"
+
+    @pytest.mark.parametrize("local, remota, esperado", [
+        ("v0.01", "v0.02", "v0.01 → v0.02"),
+        (None, "v0.01", "sem versão → v0.01"),
+        ("v0.01", "v0.01", "nova revisão de v0.01"),
+        ("v0.01", None, "nova revisão de v0.01"),
+    ])
+    def test_aviso_de_atualizacao_mostra_versoes(self, raiz, ja_configurado, local, remota, esperado):
+        status = StatusAtualizacao(online=True, disponivel=True, commit_local="a", commit_remoto="b",
+                                   versao_local=local, versao_remota=remota)
+        ui = InterfaceFalsa("S")
+
+        Hub(raiz, ui, UpdaterFalso(status=status)).executar()
+
+        _, opcoes, cabecalho = ui.menus[0]
+        assert cabecalho[0] == f"🔔 Atualização disponível: {esperado} — use [A] Atualizar Sistema"
+        assert dict(opcoes)["A"] == f"Atualizar Sistema  🔔 {esperado} disponível"
+
+    def test_erro_tecnico_fica_so_no_diagnostico(self, raiz, ja_configurado):
+        status = StatusAtualizacao(online=True, erro="'git fetch' falhou: Permission denied (publickey)")
+        ui = InterfaceFalsa("D", "S")
+
+        Hub(raiz, ui, UpdaterFalso(status=status)).executar()
+
+        assert not any("publickey" in linha for linha in ui.menus[0][2])
+        assert "publickey" in dict(ui.diagnosticos[0])["Verificação"]
 
     def test_sem_plugins_orienta_o_usuario(self, raiz, ja_configurado):
         ui = InterfaceFalsa("S")
@@ -394,7 +441,8 @@ class TestAtualizarSistema:
     def test_atualiza_exibe_resultado_recarrega_plugins_e_limpa_aviso(self, raiz, ja_configurado, plugin):
         status = StatusAtualizacao(online=True, disponivel=True, commit_local="a", commit_remoto="b")
         resultado = ResultadoAtualizacao("a", "b", commits=["b feat: novo plugin"],
-                                         plugins_novos=["novo"], arquivos_alterados=["plugins/novo/main.py"])
+                                         plugins_novos=["novo"], arquivos_alterados=["plugins/novo/main.py"],
+                                         versao_antes="v0.01", versao_depois="v0.02")
         updater = UpdaterFalso(status=status, resultado=resultado,
                                ao_atualizar=lambda: plugin("novo", "Novo"))
         ui = InterfaceFalsa("A", True, "S")
@@ -402,7 +450,7 @@ class TestAtualizarSistema:
         Hub(raiz, ui, updater).executar()
 
         assert ui.resultados == [resultado]
-        assert "commit b000000" in ui.menus[1][2][0]  # identificação atualizada após o reset
+        assert ui.menus[1][0] == "FabricaCLI v0.02"  # versão atualizada após o reset
         assert "Novo — Descrição Novo" in ui.rotulos(1)
         assert "🔔" not in dict(ui.menus[1][1])["A"]
 
@@ -422,3 +470,52 @@ class TestAtualizarSistema:
         assert Hub(raiz, ui, UpdaterFalso(resultado=resultado)).executar() == 0
         assert any("Reinicie" in t for t in ui.textos("aviso"))
         assert len(ui.menus) == menus_esperados
+
+
+# --- diagnóstico e log (ADR-0004) -------------------------------------------------------------
+
+def _log(raiz):
+    arquivo = raiz / "logs" / "atualizacoes.log"
+    return [json.loads(l) for l in arquivo.read_text(encoding="utf-8").splitlines()] if arquivo.exists() else []
+
+
+class TestDiagnosticoELog:
+
+    def test_diagnostico_mostra_informacoes_tecnicas(self, raiz, ja_configurado):
+        ui = InterfaceFalsa("D", "S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        itens = dict(ui.diagnosticos[0])
+        assert itens["Versão"] == "v0.01"
+        assert itens["Commit"] == "a0000000"
+        assert itens["Atualiza de"] == "origin/main"
+        assert itens["Repositório"] == "https://github.com/x/FabricaCLI.git"
+        assert itens["Instalação"] == str(raiz.resolve())
+        assert itens["Pasta de dados"] == str(ja_configurado.resolve())
+        assert itens["Verificação"] == "em dia"
+        assert itens["Log"].endswith("atualizacoes.log")
+
+    def test_atualizacao_gera_log_com_versoes_e_commits(self, raiz, ja_configurado):
+        resultado = ResultadoAtualizacao("a" * 40, "b" * 40, commits=["bbbbbbb feat: x"],
+                                         versao_antes="v0.01", versao_depois="v0.02")
+        ui = InterfaceFalsa("A", True, "D", "S")
+
+        Hub(raiz, ui, UpdaterFalso(resultado=resultado)).executar()
+
+        [entrada] = _log(raiz)
+        assert entrada["evento"] == "atualizacao"
+        assert (entrada["versao_antes"], entrada["versao_depois"]) == ("v0.01", "v0.02")
+        assert (entrada["commit_antes"], entrada["commit_depois"]) == ("a" * 40, "b" * 40)
+        assert entrada["ref"] == "origin/main"
+        historico = [v for r, v in ui.diagnosticos[0] if r.startswith("Atualização ")]
+        assert historico == ["v0.01 → v0.02 (aaaaaaa → bbbbbbb)"]
+
+    def test_falha_de_atualizacao_tambem_vai_para_o_log(self, raiz, ja_configurado):
+        ui = InterfaceFalsa("A", True, "S")
+
+        Hub(raiz, ui, UpdaterFalso(erro=AtualizacaoError("sem rede"))).executar()
+
+        [entrada] = _log(raiz)
+        assert entrada["evento"] == "falha_atualizacao"
+        assert "sem rede" in entrada["erro"]

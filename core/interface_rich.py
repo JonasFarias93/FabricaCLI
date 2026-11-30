@@ -16,6 +16,7 @@ from rich.text import Text
 
 from core.plugin_loader import ErroPlugin
 from core.updater import ResultadoAtualizacao
+from core.versao import exibir
 
 ESTILOS = {
     "info": ("cyan", "ℹ"),
@@ -92,9 +93,14 @@ class InterfaceRich:
             self.mensagem("O FabricaCLI já estava atualizado.", "sucesso")
             return
 
-        partes = [f"[bold]{resultado.commit_antes[:7]} → {resultado.commit_depois[:7]}[/]", ""]
-        partes.append(f"[bold]Mudanças ({len(resultado.commits)}):[/]")
-        partes += [f"  • {c}" for c in resultado.commits]
+        antes, depois = exibir(resultado.versao_antes), exibir(resultado.versao_depois)
+        if resultado.versao_antes and resultado.versao_antes == resultado.versao_depois:
+            versoes = f"{depois} (nova revisão)"
+        else:
+            versoes = f"{antes} → {depois}"
+        partes = [f"[bold]Atualização concluída: {versoes}[/]", ""]
+        partes.append(f"[bold]Mudanças ({len(resultado.mensagens)}):[/]")
+        partes += [f"  • {m}" for m in resultado.mensagens]
         if resultado.plugins_novos:
             partes += ["", "[bold green]Plugins novos:[/]"] + [f"  + {p}" for p in resultado.plugins_novos]
         if resultado.plugins_removidos:
@@ -103,7 +109,7 @@ class InterfaceRich:
             situacao = "[green]instaladas[/]" if resultado.pip_ok else "[red]⚠️ falha na instalação[/]"
             partes += ["", f"[bold]Dependências ({situacao}):[/] " + ", ".join(resultado.dependencias)]
 
-        self.console.print(Panel("\n".join(partes), title="Atualização concluída", border_style="green"))
+        self.console.print(Panel("\n".join(partes), title="Atualizar Sistema", border_style="green"))
         if not resultado.pip_ok:
             self.console.print(Panel(Text(resultado.pip_saida), title="Saída do pip", border_style="red"))
 
@@ -120,6 +126,16 @@ class InterfaceRich:
             if erro.detalhes:
                 self.console.rule(f"[dim]{erro.pasta}[/]")
                 self.console.print(erro.detalhes, style="dim", markup=False, highlight=False)
+
+    def mostrar_diagnostico(self, itens: list[tuple[str, str]]) -> None:
+        if self.limpar_tela:
+            self.console.clear()
+        tabela = Table(title="Diagnóstico do FabricaCLI", show_header=False, show_lines=False)
+        tabela.add_column(style="bold cyan", no_wrap=True)
+        tabela.add_column(overflow="fold")
+        for rotulo, valor in itens:
+            tabela.add_row(rotulo, Text(valor))
+        self.console.print(tabela)
 
     def pausar(self) -> None:
         self._ler("[dim]Pressione Enter para continuar...[/]")

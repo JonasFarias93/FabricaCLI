@@ -7,7 +7,9 @@ Responsabilidades:
   ``config.local.json`` (escopo MAQUINA, ver ADR-0002);
 - carrega os plugins e verifica se há atualização disponível;
 - conduz os menus: principal, de cada plugin (com sub-menu de opções),
-  manual, erros de plugins e "Atualizar Sistema".
+  manual, erros de plugins, "Atualizar Sistema" e Diagnóstico;
+- apresenta a **versão** do FabricaCLI (ADR-0004). Commit, branch e remoto
+  ficam no Diagnóstico e no log de atualizações (logs/atualizacoes.log).
 
 O Hub não desenha nada diretamente: toda entrada e saída passa por uma
 ``Interface``. A implementação de produção é ``InterfaceRich``; os testes usam
@@ -15,6 +17,9 @@ uma interface simulada. A troca futura para Textual (especificação v2, seção
 fica restrita à camada de interface.
 """
 
+import platform
+import shutil
+import sys
 import traceback
 from pathlib import Path
 from typing import Protocol
@@ -23,19 +28,24 @@ from core.base_plugin import BasePlugin
 from core.config import ConfigManagerGlobal, ConfigManagerMaquina
 from core.config_manager import ConfigError
 from core.plugin_loader import ErroPlugin, PluginLoader, ResultadoCarga
+from core.registro import RegistroAtualizacoes
 from core.updater import (
     AtualizacaoError,
     ResultadoAtualizacao,
     StatusAtualizacao,
     Updater,
 )
-from core.utils import definir_caminho_dados
+from core.utils import caminho_dados, definir_caminho_dados
+from core.versao import exibir, ler_versao
 
 ARQUIVO_CONFIG_GLOBAL = "config.json"
 ARQUIVO_CONFIG_MAQUINA = "config.local.json"
 CHAVE_CAMINHO_DADOS = "dados.caminho"
 
+ARQUIVO_LOG_ATUALIZACOES = Path("logs") / "atualizacoes.log"
+
 OPCAO_ATUALIZAR = "A"
+OPCAO_DIAGNOSTICO = "D"
 OPCAO_ERROS = "E"
 OPCAO_SAIR = "S"
 OPCAO_MANUAL = "M"
@@ -51,6 +61,7 @@ class Interface(Protocol):
     def mostrar_markdown(self, texto: str) -> None: ...
     def mostrar_resultado_atualizacao(self, resultado: ResultadoAtualizacao) -> None: ...
     def mostrar_erros_plugins(self, erros: list[ErroPlugin]) -> None: ...
+    def mostrar_diagnostico(self, itens: list[tuple[str, str]]) -> None: ...
     def pausar(self) -> None: ...
 
 
@@ -66,6 +77,7 @@ class Hub:
         self.carga = ResultadoCarga()
         self.status = StatusAtualizacao(online=False)
         self.info = None
+        self.registro = RegistroAtualizacoes(self.raiz / ARQUIVO_LOG_ATUALIZACOES)
 
     # --- ciclo de vida ------------------------------------------------------------
 
@@ -155,13 +167,15 @@ class Hub:
 
         rotulo_atualizar = "Atualizar Sistema"
         if self.status.disponivel:
-            rotulo_atualizar += "  🔔 atualização disponível"
+            rotulo_atualizar += f"  🔔 {self._novidade()}"
         opcoes.append((OPCAO_ATUALIZAR, rotulo_atualizar))
         if self.carga.erros:
             opcoes.append((OPCAO_ERROS, f"Plugins com erro ({len(self.carga.erros)})"))
+        opcoes.append((OPCAO_DIAGNOSTICO, "Diagnóstico"))
         opcoes.append((OPCAO_SAIR, "Sair"))
 
-        escolha = self.ui.escolher("FabricaCLI", opcoes, self._cabecalho_principal())
+        escolha = self.ui.escolher(f"FabricaCLI {exibir(self.versao)}", opcoes,
+                                   self._cabecalho_principal())
 
         if escolha == OPCAO_SAIR:
             return False
@@ -171,16 +185,33 @@ class Hub:
             self.ui.mostrar_erros_plugins(self.carga.erros)
             self.ui.pausar()
             return True
+        if escolha == OPCAO_DIAGNOSTICO:
+            self.ui.mostrar_diagnostico(self.diagnostico())
+            self.ui.pausar()
+            return True
 
         self.menu_plugin(plugins[int(escolha) - 1])
         return True
 
+    @property
+    def versao(self) -> str | None:
+        """Versão oficial da instalação (ADR-0004)."""
+        return self.info.versao if self.info else ler_versao(self.raiz)
+
+    def _novidade(self) -> str:
+        """Texto da atualização disponível: 'v0.01 → v0.02' ou 'nova revisão de v0.01'."""
+        local, remota = self.status.versao_local, self.status.versao_remota
+        if remota and remota != local:
+            return f"{exibir(local)} → {remota} disponível"
+        return f"nova revisão de {exibir(local)} disponível"
+
     def _cabecalho_principal(self) -> list[str]:
-        linhas = [self.info.resumo()] if self.info else []
+        linhas = []
         if self.status.disponivel:
-            linhas.append("🔔 Atualização disponível — use [A] Atualizar Sistema")
+            linhas.append(f"🔔 Atualização disponível: {self._novidade().removesuffix(' disponível')}"
+                          " — use [A] Atualizar Sistema")
         elif self.status.erro:
-            linhas.append(f"⚠️ Não foi possível verificar atualizações: {self.status.erro}")
+            linhas.append("⚠️ Não foi possível verificar atualizações — detalhes em [D] Diagnóstico")
         elif not self.status.online:
             linhas.append("Modo offline — verificação de atualização ignorada")
         if not self.carga.plugins:
@@ -253,13 +284,24 @@ class Hub:
         try:
             resultado = self.updater.atualizar()
         except AtualizacaoError as erro:
+            self.registro.registrar("falha_atualizacao", versao=self.versao,
+                                    ref=self.updater.ref_remota, erro=str(erro))
             self.ui.mensagem(f"A atualização falhou. Nada foi alterado.\n{erro}", "erro")
             self.ui.pausar()
             return True
 
+        self.registro.registrar(
+            "atualizacao",
+            versao_antes=resultado.versao_antes, versao_depois=resultado.versao_depois,
+            commit_antes=resultado.commit_antes, commit_depois=resultado.commit_depois,
+            ref=self.updater.ref_remota, commits=resultado.commits,
+            plugins_novos=resultado.plugins_novos, plugins_removidos=resultado.plugins_removidos,
+            dependencias=resultado.dependencias, pip_ok=resultado.pip_ok,
+        )
         self.ui.mostrar_resultado_atualizacao(resultado)
         self.status = StatusAtualizacao(
             online=True, commit_local=resultado.commit_depois, commit_remoto=resultado.commit_depois,
+            versao_local=resultado.versao_depois, versao_remota=resultado.versao_depois,
         )
         if resultado.houve_mudanca:
             self.carga = self.loader.recarregar()
@@ -276,3 +318,45 @@ class Hub:
 
         self.ui.pausar()
         return True
+
+    # --- diagnóstico ---------------------------------------------------------------------------------
+
+    def diagnostico(self) -> list[tuple[str, str]]:
+        """Informações técnicas para suporte (ADR-0004): fora do cabeçalho habitual."""
+        info = self.info
+        try:
+            dados = str(caminho_dados())
+        except Exception:  # noqa: BLE001
+            dados = "(não definida)"
+
+        if self.status.disponivel:
+            verificacao = f"atualização disponível ({self._novidade().removesuffix(' disponível')})"
+        elif self.status.erro:
+            verificacao = f"erro: {self.status.erro}"
+        else:
+            verificacao = "em dia" if self.status.online else "offline (não verificado)"
+
+        itens = [
+            ("Versão", exibir(self.versao)),
+            ("Commit", (info.commit if info and info.commit else "(sem repositório Git)")),
+            ("Branch local", (info.branch_local if info and info.branch_local else "—")),
+            ("Atualiza de", (info.ref_remota if info else "—")),
+            ("Repositório", (info.url_remoto if info and info.url_remoto else "—")),
+            ("Verificação", verificacao),
+            ("Instalação", str(self.raiz)),
+            ("Pasta de dados", dados),
+            ("Python", f"{platform.python_version()} — {sys.executable}"),
+            ("Git", getattr(self.updater, "executavel_git", None) or shutil.which("git") or "não encontrado"),
+            ("Sistema", f"{platform.system()} {platform.release()} ({platform.machine()})"),
+            ("Plugins", f"{len(self.carga.plugins)} carregado(s), {len(self.carga.erros)} com erro, "
+                        f"{len(self.carga.incompativeis)} oculto(s)"),
+            ("Log", str(self.registro.arquivo)),
+        ]
+        for entrada in self.registro.ultimas(5):
+            if entrada.get("evento") == "atualizacao":
+                texto = (f"{exibir(entrada.get('versao_antes'))} → {exibir(entrada.get('versao_depois'))} "
+                         f"({str(entrada.get('commit_antes', ''))[:7]} → {str(entrada.get('commit_depois', ''))[:7]})")
+            else:
+                texto = f"falha: {entrada.get('erro', '')}"
+            itens.append((f"Atualização {entrada.get('data', '')}", texto))
+        return itens

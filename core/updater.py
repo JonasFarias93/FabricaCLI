@@ -30,6 +30,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from core.plugin_loader import PluginLoader
+from core.versao import ARQUIVO_VERSAO, VersaoInvalidaError, ler_versao, validar
 
 
 class AtualizacaoError(Exception):
@@ -43,6 +44,8 @@ class StatusAtualizacao:
     commit_local: str | None = None
     commit_remoto: str | None = None
     erro: str | None = None
+    versao_local: str | None = None
+    versao_remota: str | None = None
 
 
 @dataclass
@@ -57,6 +60,13 @@ class ResultadoAtualizacao:
     pip_ok: bool = True
     pip_saida: str = ""
     pasta_plugins: str = "plugins"
+    versao_antes: str | None = None
+    versao_depois: str | None = None
+
+    @property
+    def mensagens(self) -> list[str]:
+        """Mensagens dos commits, sem o hash (para a interface do usuário)."""
+        return [c.split(" ", 1)[1] if " " in c else c for c in self.commits]
 
     @property
     def houve_mudanca(self) -> bool:
@@ -78,6 +88,8 @@ class InfoInstalacao:
     ref_remota: str
     branch_local: str | None = None
     commit: str | None = None
+    versao: str | None = None
+    url_remoto: str | None = None
 
     def resumo(self) -> str:
         if self.commit is None:
@@ -163,15 +175,23 @@ class Updater:
 
     def descrever(self) -> InfoInstalacao:
         """Pasta, branch local e commit desta instalação. Nunca lança exceção."""
+        versao = ler_versao(self.raiz_repo)
+        try:
+            url = self._git("remote", "get-url", self.remoto)
+        except AtualizacaoError:
+            url = None
         try:
             return InfoInstalacao(
                 raiz=self.raiz_repo.resolve(),
                 ref_remota=self.ref_remota,
                 branch_local=self._git("rev-parse", "--abbrev-ref", "HEAD"),
                 commit=self._git("rev-parse", "HEAD"),
+                versao=versao,
+                url_remoto=url,
             )
         except AtualizacaoError:
-            return InfoInstalacao(raiz=self.raiz_repo.resolve(), ref_remota=self.ref_remota)
+            return InfoInstalacao(raiz=self.raiz_repo.resolve(), ref_remota=self.ref_remota,
+                                  versao=versao, url_remoto=url)
 
     # --- verificação automática -------------------------------------------------
 
@@ -199,12 +219,15 @@ class Updater:
             disponivel=local != remoto,
             commit_local=local,
             commit_remoto=remoto,
+            versao_local=ler_versao(self.raiz_repo),
+            versao_remota=self._versao_na_ref(self.ref_remota),
         )
 
     # --- aplicação manual ----------------------------------------------------------
 
     def atualizar(self) -> ResultadoAtualizacao:
         commit_antes = self._git("rev-parse", "HEAD")
+        versao_antes = ler_versao(self.raiz_repo)
         plugins_antes = self._plugins_no_disco()
 
         self._git("fetch", "--quiet", self.remoto, self.branch)
@@ -222,6 +245,8 @@ class Updater:
             arquivos_alterados=self._arquivos_entre(commit_antes, commit_depois),
             pasta_plugins=self.pasta_plugins.relative_to(self.raiz_repo).as_posix(),
             dependencias=self.coletar_dependencias(),
+            versao_antes=versao_antes,
+            versao_depois=ler_versao(self.raiz_repo),
         )
 
         if resultado.dependencias:
@@ -246,6 +271,13 @@ class Updater:
         return dependencias
 
     # --- internos ----------------------------------------------------------------------
+
+    def _versao_na_ref(self, ref: str) -> str | None:
+        """Versão registrada no VERSION de um commit/ref (sem alterar a árvore local)."""
+        try:
+            return validar(self._git("show", f"{ref}:{ARQUIVO_VERSAO}"))
+        except (AtualizacaoError, VersaoInvalidaError):
+            return None
 
     def _plugins_no_disco(self) -> set[str]:
         return {p.name for p in PluginLoader(self.pasta_plugins).descobrir()}

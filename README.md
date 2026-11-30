@@ -32,9 +32,7 @@ O projeto prioriza:
 
 ## Estado Atual
 
-Versão em desenvolvimento:
-
-**0.1.0 — Foundation**
+Versão em validação: **v0.01 — Foundation** (arquivo `VERSION`; regra no ADR-0004).
 
 Nesta etapa estão sendo definidos:
 
@@ -63,6 +61,7 @@ conda activate fabricacli
 python main.py
 python -m pytest                       # testes
 python scripts/montar_pacote.py        # gera os pacotes Windows e Linux em dist/
+python scripts/publicar_versao.py v0.02 # esteira de produção (na main; ver ADR-0004)
 ```
 
 Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`.
@@ -76,6 +75,7 @@ Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (ent
 | CHANGELOG.md | Histórico das versões |
 | docs/roadmap.md | Evolução planejada do projeto |
 | docs/adr/ | Registro das decisões arquiteturais |
+| VERSION | Versão oficial do FabricaCLI (ADR-0004) |
 | plugins/README.md | Como criar um plugin |
 | docs/distribuicao.md | Instalação e geração do pacote portátil |
 | docs/validacao-atualizacao.md | Roteiro de validação do sistema de atualização |

@@ -63,15 +63,19 @@ cd C:\
 D:\teste\FabricaCLI\FabricaCLI.bat
 ```
 
-Na primeira execução, informe uma pasta de dados de teste (ex.: `D:\teste\dados`). Confira a primeira linha do menu:
+Na primeira execução, informe uma pasta de dados de teste (ex.: `D:\teste\dados`). O título do menu deve mostrar a **versão** (ADR-0004):
 
 ```text
-Instalação: D:\teste\FabricaCLI · commit XXXXXXX (dev) · atualiza de origin/dev
+FabricaCLI v0.01
 ```
 
-- [ ] Caminho é o da cópia (não o do projeto de desenvolvimento)
-- [ ] Commit igual ao do passo 1
-- [ ] Atualiza de `origin/dev`
+Abra `[D] Diagnóstico` e confira os dados técnicos, que não aparecem no menu habitual:
+
+- [ ] "Instalação" é a pasta da cópia (não a do projeto de desenvolvimento)
+- [ ] "Commit" começa com o commit do passo 1
+- [ ] "Atualiza de" é `origin/dev`
+- [ ] "Repositório" começa com `https://`
+- [ ] "Python" aponta para o `python` **dentro** da cópia
 - [ ] Menu sem 🔔
 - [ ] **Teste negativo do inicializador:** renomeie `python\` para `python_x\`, abra o `FabricaCLI.bat` e confirme que ele **para** com "Python embutido não encontrado". Depois volte o nome para `python\`.
 
@@ -87,17 +91,19 @@ Commit publicado: `__________`
 
 Abra a cópia de novo pelo `FabricaCLI.bat` (como no passo 3).
 
-- [ ] Menu mostra **🔔 atualização disponível**
+- [ ] Menu mostra **🔔 Atualização disponível**: `nova revisão de v0.01` (mesma versão, commit novo) ou `v0.01 → v0.02` (versão nova)
 - [ ] O plugin "Teste de Atualização" **ainda não** aparece
-- [ ] O commit na linha "Instalação" **ainda é o antigo** (nada foi aplicado)
+- [ ] No `[D] Diagnóstico`, o commit **ainda é o antigo** (nada foi aplicado)
 
 ### 6. Cenário C: atualização manual
 
 Escolha `[A] Atualizar Sistema` e confirme com `s`.
 
-- [ ] O resumo mostra `antigo → novo` e o commit do plugin de teste
+- [ ] O resumo mostra `Atualização concluída: v0.01 → v0.02` (ou `v0.01 (nova revisão)`) e a mensagem do commit do plugin, **sem hash**
 - [ ] "Plugins novos: teste_atualizacao"
-- [ ] Ao voltar ao menu: 🔔 sumiu, o commit é o novo e o plugin aparece **sem reiniciar**
+- [ ] Ao voltar ao menu: 🔔 sumiu, o título mostra a versão nova e o plugin aparece **sem reiniciar**
+- [ ] No `[D] Diagnóstico`: o commit é o novo, e o histórico mostra a atualização com versões e commits
+- [ ] Existe `logs\atualizacoes.log` na pasta da cópia, com uma linha dessa atualização
 
 ### 7. Confirmar que o código vem da cópia
 

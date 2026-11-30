@@ -431,3 +431,53 @@ class TestGitEmbutido:
         Updater(repos.instalacao, executavel_git=shutil.which("git")).descrever()
 
         assert all(cmd[0] == shutil.which("git") for cmd, _, _ in espiao_git)
+
+
+# --- versão oficial (ADR-0004) ---------------------------------------------------------------
+
+class TestVersao:
+
+    def test_status_traz_versao_local_e_remota(self, repos, updater):
+        repos.publicar({"VERSION": "v0.01\n"}, "release: v0.01")
+        updater.atualizar()
+        repos.publicar({"VERSION": "v0.02\n", "a.txt": "x"}, "release: v0.02")
+
+        status = updater.verificar()
+
+        assert status.disponivel
+        assert (status.versao_local, status.versao_remota) == ("v0.01", "v0.02")
+
+    def test_verificar_le_versao_remota_sem_tocar_na_arvore(self, repos, updater):
+        repos.publicar({"VERSION": "v0.02\n"}, "release: v0.02")
+
+        status = updater.verificar()
+
+        assert status.versao_remota == "v0.02"
+        assert status.versao_local is None
+        assert not (repos.instalacao / "VERSION").exists()
+
+    def test_resultado_traz_versao_antes_e_depois(self, repos, updater):
+        repos.publicar({"VERSION": "v0.01\n"}, "release: v0.01")
+        updater.atualizar()
+        repos.publicar({"VERSION": "v0.02\n"}, "release: v0.02")
+
+        resultado = updater.atualizar()
+
+        assert (resultado.versao_antes, resultado.versao_depois) == ("v0.01", "v0.02")
+        assert resultado.mensagens == ["release: v0.02"]
+
+    def test_instalacao_anterior_a_regra_fica_sem_versao(self, repos, updater):
+        repos.publicar({"VERSION": "v0.01\n"}, "release: v0.01")
+
+        resultado = updater.atualizar()
+
+        assert (resultado.versao_antes, resultado.versao_depois) == (None, "v0.01")
+
+    def test_descrever_traz_versao_e_url(self, repos, updater):
+        repos.publicar({"VERSION": "v0.05\n"}, "release")
+        updater.atualizar()
+
+        info = updater.descrever()
+
+        assert info.versao == "v0.05"
+        assert info.url_remoto == str(repos.remoto)

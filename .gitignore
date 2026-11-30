@@ -6,6 +6,9 @@ __pycache__/
 .Python
 *.egg-info/
 /dist/
+
+# Log de atualizações da instalação (ADR-0004)
+/logs/
 build/
 *.egg
 

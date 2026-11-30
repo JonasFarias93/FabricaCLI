@@ -62,15 +62,28 @@ class TestSaida:
     def test_resultado_atualizacao_completo(self, ui):
         ui.mostrar_resultado_atualizacao(ResultadoAtualizacao(
             "aaaaaaa111", "bbbbbbb222",
-            commits=["bbbbbbb feat: coletor"],
+            commits=["bbbbbbb feat: coletor"], versao_antes="v0.01", versao_depois="v0.02",
             plugins_novos=["coletor_mac"], plugins_removidos=["antigo"],
             dependencias=["rich>=13"], pip_ok=False, pip_saida="ERROR: conflito [x]",
         ))
 
         texto = saida(ui)
-        for trecho in ["aaaaaaa → bbbbbbb", "feat: coletor", "+ coletor_mac",
+        assert "aaaaaaa" not in texto and "bbbbbbb" not in texto  # commit fora da interface
+        for trecho in ["Atualização concluída: v0.01 → v0.02", "• feat: coletor", "+ coletor_mac",
                        "- antigo", "rich>=13", "falha", "ERROR: conflito [x]"]:
             assert trecho in texto
+
+    def test_mesma_versao_aparece_como_nova_revisao(self, ui):
+        ui.mostrar_resultado_atualizacao(ResultadoAtualizacao(
+            "a1", "b2", commits=["b2 fix: x"], versao_antes="v0.01", versao_depois="v0.01"))
+
+        assert "Atualização concluída: v0.01 (nova revisão)" in saida(ui)
+
+    def test_diagnostico_exibe_itens_sem_interpretar_markup(self, ui):
+        ui.mostrar_diagnostico([("Commit", "abc123"), ("Erro", "falhou [bold]x[/bold]")])
+
+        texto = saida(ui)
+        assert "Diagnóstico" in texto and "abc123" in texto and "[bold]x[/bold]" in texto
 
     def test_resultado_sem_mudanca(self, ui):
         ui.mostrar_resultado_atualizacao(ResultadoAtualizacao("a", "a"))

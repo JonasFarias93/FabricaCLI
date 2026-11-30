@@ -19,6 +19,7 @@ def montar_instalacao(destino: Path) -> Path:
     raiz.mkdir()
     shutil.copy(RAIZ_PROJETO / "main.py", raiz)
     shutil.copy(RAIZ_PROJETO / "config.json", raiz)
+    shutil.copy(RAIZ_PROJETO / "VERSION", raiz)
     shutil.copytree(RAIZ_PROJETO / "core", raiz / "core",
                     ignore=shutil.ignore_patterns("__pycache__"))
 
@@ -60,6 +61,8 @@ def test_primeira_execucao_e_execucao_de_plugin(tmp_path):
     assert json.loads((raiz / "config.local.json").read_text()) == {"dados": {"caminho": str(dados)}}
     assert (dados / "contador" / "saida" / "total.txt").read_text() == "0"
     assert "Contador" in proc.stdout
+    assert "FabricaCLI v0.01" in proc.stdout
+    assert "commit" not in proc.stdout.split("Escolha")[0]  # commit fora do menu habitual
     assert "Até logo" in proc.stdout
 
 

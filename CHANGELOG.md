@@ -4,12 +4,20 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue as recomendações de Keep a Changelog, adaptado às necessidades do FabricaCLI.
 
+Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada por `scripts/publicar_versao.py` na publicação.
+
 ---
 
-## [0.1.0] - Em desenvolvimento
+## [Não lançado]
+
+## [v0.01] - Em validação
 
 ### Adicionado
 
+- Versão oficial do FabricaCLI (ADR-0004): arquivo `VERSION` (v0.01), versão no título do menu e nas mensagens de atualização (`v0.01 → v0.02`). O commit sai da interface habitual.
+- Opção `[D] Diagnóstico`, com commit, branch, repositório, pastas, Python, Git, sistema, plugins e histórico de atualizações.
+- Log de atualizações em `logs/atualizacoes.log` (ignorado pelo Git).
+- `scripts/publicar_versao.py`: esteira de produção (testes, CHANGELOG, VERSION, tag anotada e publicação).
 - Estrutura inicial do projeto.
 - README inicial.
 - Estrutura da documentação.
