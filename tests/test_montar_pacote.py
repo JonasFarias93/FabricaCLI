@@ -231,6 +231,11 @@ class TestSegurancaERepeticao:
             mp.montar(bloqueio / "dist", origem["remoto"], python=origem["python"],
                       mingit=origem["mingit"], baixar=origem["baixar"], executar=executar)
 
+    def test_branch_de_atualizacao_diferente_da_empacotada_e_recusada(self, tmp_path, origem, pip_registrado):
+        with pytest.raises(mp.MontagemError, match="diferente de --branch"):
+            montar(tmp_path, origem, pip_registrado, branch="main", branch_atualizacao="dev")
+        assert origem["baixados"] == []  # recusado antes de qualquer download
+
     def test_falha_do_pip_interrompe_a_montagem(self, tmp_path, origem):
         def executar(comando):
             if comando[1:3] == ["-m", "pip"]:

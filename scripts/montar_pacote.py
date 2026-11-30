@@ -303,6 +303,13 @@ def montar(
             "os links simbólicos e as permissões de execução do Python portátil."
         )
 
+    if branch_atualizacao and branch_atualizacao != branch:
+        raise MontagemError(
+            f"--branch-atualizacao '{branch_atualizacao}' diferente de --branch '{branch}': a instalação "
+            "ficaria numa branch e atualizaria de outra, e o updater bloqueia isso. Use o mesmo valor "
+            f"nas duas opções (ex.: --branch {branch_atualizacao} --branch-atualizacao {branch_atualizacao})."
+        )
+
     python = python or plataforma.python
     git_embutido = (mingit or plataforma.git) if plataforma.git else None
 

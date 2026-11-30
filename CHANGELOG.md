@@ -49,6 +49,7 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ### Alterado
 
+- Updater bloqueia a atualização quando a branch local é diferente da configurada (ex.: clone na `dev` configurado para a `main`), em vez de substituir a branch local. Encontrado na validação de 30/11/2026. O `montar_pacote.py` recusa `--branch` e `--branch-atualizacao` diferentes.
 - README e roteiro de validação separam desenvolvimento (Conda) de instalação (pacote portátil). O ambiente de desenvolvimento passa a usar Python 3.14.
 - `ConfigManagerLocal` renomeado para `ConfigManagerPlugin` e `Escopo.LOCAL` para `Escopo.PLUGIN` (módulo `core/config/local.py` → `core/config/plugin.py`). O termo "local" passa a designar apenas o `config.local.json` por máquina.
 - `config.local.json` adicionado ao `.gitignore`.

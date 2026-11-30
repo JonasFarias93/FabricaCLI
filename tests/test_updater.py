@@ -233,6 +233,9 @@ class TestAtualizar:
         git(repos.dev, "commit", "-qm", "feat: só na dev")
         git(repos.dev, "push", "-q", "origin", "dev")
 
+        git(repos.instalacao, "fetch", "-q", "origin", "dev")
+        git(repos.instalacao, "checkout", "-q", "-b", "dev", "origin/dev~1")  # cópia na dev, um commit atrás
+
         resultado = Updater(repos.instalacao, branch="dev", executar_pip=pip_falso).atualizar()
 
         assert (repos.instalacao / "so_dev.txt").exists()
@@ -481,3 +484,52 @@ class TestVersao:
 
         assert info.versao == "v0.05"
         assert info.url_remoto == str(repos.remoto)
+
+
+# --- proteção: branch local diferente da configurada ---------------------------------------
+
+class TestBranchIncompativel:
+    """Clone de desenvolvimento na 'dev' com config apontando para 'main' (caso real de 30/11)."""
+
+    @pytest.fixture
+    def copia_na_dev(self, repos):
+        git(repos.dev, "checkout", "-qb", "dev")
+        (repos.dev / "so_dev.txt").write_text("trabalho da dev")
+        git(repos.dev, "add", "so_dev.txt")
+        git(repos.dev, "commit", "-qm", "feat: só na dev")
+        git(repos.dev, "push", "-q", "origin", "dev")
+        git(repos.instalacao, "fetch", "-q", "origin", "dev")
+        git(repos.instalacao, "checkout", "-q", "-b", "dev", "origin/dev")
+        return repos.instalacao
+
+    def test_atualizar_e_bloqueado_sem_alterar_nada(self, copia_na_dev, pip_falso):
+        antes = git(copia_na_dev, "rev-parse", "dev")
+
+        with pytest.raises(AtualizacaoError, match="branch 'dev'.*origin/main.*bloqueada"):
+            Updater(copia_na_dev, branch="main", executar_pip=pip_falso).atualizar()
+
+        assert git(copia_na_dev, "rev-parse", "dev") == antes
+        assert git(copia_na_dev, "rev-parse", "--abbrev-ref", "HEAD") == "dev"
+        assert (copia_na_dev / "so_dev.txt").read_text() == "trabalho da dev"
+        assert pip_falso.chamadas == []
+
+    def test_verificar_avisa_sem_fetch(self, copia_na_dev, espiao_git):
+        status = Updater(copia_na_dev, branch="main").verificar()
+
+        assert status.online and not status.disponivel
+        assert "config.local.json" in status.erro
+        assert _fetches(espiao_git) == []
+
+    def test_mesma_branch_continua_atualizando(self, copia_na_dev, repos, pip_falso):
+        git(repos.dev, "checkout", "-q", "main")
+        repos.publicar({"x.txt": "1"}, "na main")  # irrelevante para quem segue a dev
+        git(repos.dev, "checkout", "-q", "dev")
+        (repos.dev / "y.txt").write_text("2")
+        git(repos.dev, "add", "y.txt")
+        git(repos.dev, "commit", "-qm", "feat: nova na dev")
+        git(repos.dev, "push", "-q", "origin", "dev")
+
+        resultado = Updater(copia_na_dev, branch="dev", executar_pip=pip_falso).atualizar()
+
+        assert resultado.mensagens == ["feat: nova na dev"]
+        assert not (copia_na_dev / "x.txt").exists()

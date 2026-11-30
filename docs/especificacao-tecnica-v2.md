@@ -147,6 +147,7 @@ Volta ao menu principal, já atualizado
 
 - **Só na abertura do programa** (sem verificação agendada ou em segundo plano). Na verificação, o fetch tem **limite de 10s** e **nunca pede login** (`GCM_INTERACTIVE=never`). O "Atualizar Sistema" tem 60s e pode pedir login.
 - **Git embutido:** usa `git/cmd/git.exe` da instalação quando existe; senão, o `git` do PATH.
+- **Proteção de branch:** se a branch local for diferente da configurada, a verificação mostra um aviso e o `atualizar()` é bloqueado antes de qualquer `fetch` ou `reset`. Assim um `reset --hard` nunca troca o conteúdo de uma branch pelo de outra.
 - **`verificar()` nunca lança exceção.** Sem conexão, o resultado é `online=False`. Se o fetch falhar ou a pasta não for um repositório, o problema vai em `erro`. Em qualquer caso o Hub segue para o menu.
 - **Teste de conexão:** abre um socket TCP até o host do remoto (porta 443 para HTTPS, 22 para SSH, inclusive na sintaxe `git@host:repo`), com timeout padrão de 2s. Remoto em caminho local é tratado como online.
 - **Branch configurável:** padrão `main`, mas aceita `dev` para máquinas de teste.

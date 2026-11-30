@@ -64,6 +64,8 @@ python scripts/montar_pacote.py        # gera os pacotes Windows e Linux em dist
 python scripts/publicar_versao.py v0.02 # esteira de produção (na main; ver ADR-0004)
 ```
 
+> **Clone de desenvolvimento na `dev`:** o `config.json` atualiza da `main`. Para usar o `[A] Atualizar Sistema` no clone, crie um `config.local.json` com `{"atualizacao": {"branch": "dev"}}`. Sem isso, o updater bloqueia a atualização, para não trocar o conteúdo da sua `dev` pelo da `main`.
+
 Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`.
 
 ---

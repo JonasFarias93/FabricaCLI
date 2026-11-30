@@ -201,6 +201,11 @@ class Updater:
         except AtualizacaoError as erro:
             return StatusAtualizacao(online=False, erro=str(erro))
 
+        try:
+            self._exigir_branch_compativel()
+        except AtualizacaoError as erro:
+            return StatusAtualizacao(online=True, erro=str(erro), versao_local=ler_versao(self.raiz_repo))
+
         if not self._checar_conexao(url, self.timeout_conexao):
             return StatusAtualizacao(online=False)
 
@@ -226,6 +231,7 @@ class Updater:
     # --- aplicação manual ----------------------------------------------------------
 
     def atualizar(self) -> ResultadoAtualizacao:
+        self._exigir_branch_compativel()  # antes de qualquer fetch ou reset
         commit_antes = self._git("rev-parse", "HEAD")
         versao_antes = ler_versao(self.raiz_repo)
         plugins_antes = self._plugins_no_disco()
@@ -271,6 +277,23 @@ class Updater:
         return dependencias
 
     # --- internos ----------------------------------------------------------------------
+
+    def _exigir_branch_compativel(self) -> None:
+        """
+        Bloqueia a atualização quando a branch local é diferente da configurada.
+
+        Sem isso, um 'reset --hard origin/main' numa cópia que está na 'dev' (por
+        exemplo, o clone de desenvolvimento) substituiria a branch 'dev' local pelo
+        conteúdo da 'main'. Encontrado na validação de 30/11/2026.
+        """
+        local = self._git("rev-parse", "--abbrev-ref", "HEAD")
+        if local != self.branch:
+            raise AtualizacaoError(
+                f"Esta cópia está na branch '{local}', mas está configurada para atualizar de "
+                f"'{self.ref_remota}'. A atualização foi bloqueada para não substituir a branch "
+                f"'{local}' pelo conteúdo de '{self.ref_remota}'. Para atualizar desta cópia, "
+                f"defina \"atualizacao\": {{\"branch\": \"{local}\"}} no config.local.json."
+            )
 
     def _versao_na_ref(self, ref: str) -> str | None:
         """Versão registrada no VERSION de um commit/ref (sem alterar a árvore local)."""
