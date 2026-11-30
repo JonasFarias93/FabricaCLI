@@ -92,6 +92,15 @@ ExecutorPip = Callable[[list[str]], tuple[bool, str]]
 ChecadorConexao = Callable[[str, float], bool]
 
 
+NOME_EXECUTAVEL_GIT = "git.exe" if os.name == "nt" else "git"
+
+
+def localizar_git(raiz: Path) -> str:
+    """Git embutido da instalação (MinGit em git/cmd/git.exe) ou, na falta dele, o do PATH."""
+    embutido = Path(raiz) / "git" / "cmd" / NOME_EXECUTAVEL_GIT
+    return str(embutido) if embutido.is_file() else "git"
+
+
 def executar_pip_padrao(comando: list[str]) -> tuple[bool, str]:
     proc = subprocess.run(comando, capture_output=True, text=True)
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()
@@ -132,6 +141,8 @@ class Updater:
         pasta_plugins: str = "plugins",
         timeout_conexao: float = 2.0,
         timeout_git: float = 60.0,
+        timeout_verificacao: float = 10.0,
+        executavel_git: str | None = None,
         executar_pip: ExecutorPip = executar_pip_padrao,
         checar_conexao: ChecadorConexao = checar_conexao_padrao,
     ) -> None:
@@ -141,6 +152,8 @@ class Updater:
         self.pasta_plugins = self.raiz_repo / pasta_plugins
         self.timeout_conexao = timeout_conexao
         self.timeout_git = timeout_git
+        self.timeout_verificacao = timeout_verificacao
+        self.executavel_git = executavel_git or localizar_git(self.raiz_repo)
         self._executar_pip = executar_pip
         self._checar_conexao = checar_conexao
 
@@ -172,7 +185,10 @@ class Updater:
             return StatusAtualizacao(online=False)
 
         try:
-            self._git("fetch", "--quiet", self.remoto, self.branch)
+            # Verificação da abertura: limite curto e nunca pede login (nem por janela),
+            # para o programa abrir rápido mesmo com rede instável ou sem credencial.
+            self._git("fetch", "--quiet", self.remoto, self.branch,
+                      timeout=self.timeout_verificacao, interativo=False)
             local = self._git("rev-parse", "HEAD")
             remoto = self._git("rev-parse", self.ref_remota)
         except AtualizacaoError as erro:
@@ -246,12 +262,14 @@ class Updater:
         saida = self._git("diff", "--name-only", antes, depois)
         return saida.splitlines()
 
-    def _git(self, *args: str) -> str:
+    def _git(self, *args: str, timeout: float | None = None, interativo: bool = True) -> str:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+        if not interativo:
+            env["GCM_INTERACTIVE"] = "never"  # Git Credential Manager sem janela de login
         try:
             proc = subprocess.run(
-                ["git", "-C", str(self.raiz_repo), *args],
-                capture_output=True, text=True, timeout=self.timeout_git, env=env,
+                [self.executavel_git, "-C", str(self.raiz_repo), *args],
+                capture_output=True, text=True, timeout=timeout or self.timeout_git, env=env,
             )
         except FileNotFoundError as erro:
             raise AtualizacaoError("Git não encontrado no sistema.") from erro

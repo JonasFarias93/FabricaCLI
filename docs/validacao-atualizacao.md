@@ -17,14 +17,15 @@ Confirmar, numa instalação independente, que o FabricaCLI:
 | Rodada | Onde | O que valida a mais |
 |---|---|---|
 | 1 | Mesmo computador do desenvolvimento, cópia em outra pasta do HD | Independência das instalações, identificação (pasta/commit/origem), detecção, aplicação manual e carregamento do plugin pela cópia |
-| 2 | Outro computador | Credenciais Git e condições reais de uma máquina da operação |
+| 2 | Outro computador, de preferência **sem Python e sem Git instalados** (`where python` e `where git` não encontram nada) | Credenciais Git, máquina sem dependências e condições reais da operação |
 
-Na rodada 1, abra a cópia sempre a partir de uma pasta neutra, **nunca** de dentro da pasta de desenvolvimento. Na rodada 2, o plugin de teste já estará no repositório: publique uma nova versão dele (por exemplo, `versao = "1.0.1"`) no passo 4.
+Na rodada 1, abra a cópia sempre pelo `FabricaCLI.bat`, **nunca** com o Python do ambiente de desenvolvimento. Na rodada 2, o plugin de teste já estará no repositório: publique uma nova versão dele (por exemplo, `versao = "1.0.1"`) no passo 4.
 
-## Pré-requisitos na máquina de teste
+## Pré-requisitos
 
-- Git instalado e com acesso ao repositório: o Git Credential Manager já autenticado para HTTPS, ou chave SSH configurada. O updater roda com `GIT_TERMINAL_PROMPT=0`, então **não pergunta senha**: sem credencial salva, a verificação falha e aparece como aviso no menu.
-- Ambiente Python do projeto (`conda activate fabricacli`).
+- **Máquina de quem publica:** o ambiente de desenvolvimento (Conda) com internet. É só nela que se usa Conda.
+- **Máquina de teste:** **nada instalado**. A cópia roda com o Python e o Git embutidos no pacote (ADR-0003). Não use Conda nem `python` do sistema para abrir a cópia: isso esconderia justamente a falha que este teste precisa detectar.
+- Se o repositório for privado: no primeiro "Atualizar Sistema", o Git embutido pode abrir a janela de login do GitHub (veja `docs/distribuicao.md`).
 
 ## Passo a passo
 
@@ -34,31 +35,29 @@ Anote o commit atual da `dev` (no GitHub, ou com `git ls-remote origin dev`).
 
 Commit inicial: `__________`
 
-### 2. Criar a cópia independente no HD
+### 2. Gerar o pacote e criar a cópia independente
 
-Use um **clone** (não copie arquivos soltos), já na branch `dev`:
-
-```bash
-git clone -b dev https://github.com/JonasFarias93/FabricaCLI.git D:\teste\FabricaCLI
-```
-
-### 3. Apontar a cópia para a branch `dev`
-
-Crie `D:\teste\FabricaCLI\config.local.json`:
-
-```json
-{
-  "atualizacao": { "branch": "dev" }
-}
-```
-
-> **Não** altere o `config.json` da cópia. Ele é versionado e voltaria para `main` no primeiro `reset --hard`. O `config.local.json` está no `.gitignore`, sobrevive às atualizações e tem prioridade sobre o `config.json`.
-
-Abra a cópia **a partir de uma pasta neutra**, para garantir que nada vem da instalação de desenvolvimento:
+No projeto de desenvolvimento:
 
 ```bash
+python scripts/montar_pacote.py --branch dev --branch-atualizacao dev
+```
+
+Descompacte `dist/FabricaCLI-<commit>.zip` em `D:\teste\` (vai criar `D:\teste\FabricaCLI\`).
+
+- [ ] A montagem terminou com "Pronto" e o `<commit>` do nome do zip é o do passo 1
+- [ ] Existem `D:\teste\FabricaCLI\python\python.exe` e `D:\teste\FabricaCLI\git\cmd\git.exe`
+- [ ] Existe `D:\teste\FabricaCLI\config.local.json` com `"branch": "dev"`
+
+> O `config.local.json` aponta a cópia para a `dev`. **Não** altere o `config.json` da cópia: ele é versionado e voltaria para `main` no primeiro `reset --hard`. O `config.local.json` está no `.gitignore`, sobrevive às atualizações e tem prioridade sobre o `config.json`.
+
+### 3. Abrir a cópia pelo inicializador
+
+Dê dois cliques em `D:\teste\FabricaCLI\FabricaCLI.bat`. Pelo terminal, rode a partir de uma pasta neutra, **nunca** de dentro da pasta de desenvolvimento:
+
+```bat
 cd C:\
-python D:\teste\FabricaCLI\main.py
+D:\teste\FabricaCLI\FabricaCLI.bat
 ```
 
 Na primeira execução, informe uma pasta de dados de teste (ex.: `D:\teste\dados`). Confira a primeira linha do menu:
@@ -71,6 +70,7 @@ Instalação: D:\teste\FabricaCLI · commit XXXXXXX (dev) · atualiza de origin/
 - [ ] Commit igual ao do passo 1
 - [ ] Atualiza de `origin/dev`
 - [ ] Menu sem 🔔
+- [ ] **Teste negativo do inicializador:** renomeie `python\` para `python_x\`, abra o `FabricaCLI.bat` e confirme que ele **para** com "Python embutido não encontrado". Depois volte o nome para `python\`.
 
 Saia com `[S]`.
 
@@ -82,7 +82,7 @@ Commit publicado: `__________`
 
 ### 5. Cenário B: detecção automática
 
-Abra a cópia de novo (mesmo comando do passo 3).
+Abra a cópia de novo pelo `FabricaCLI.bat` (como no passo 3).
 
 - [ ] Menu mostra **🔔 atualização disponível**
 - [ ] O plugin "Teste de Atualização" **ainda não** aparece
@@ -102,6 +102,7 @@ Execute o plugin "Teste de Atualização". Ele mostra de onde foi carregado:
 
 - [ ] "Plugin carregado de" aponta para `D:\teste\FabricaCLI\plugins\teste_atualizacao`
 - [ ] "Núcleo carregado de" aponta para `D:\teste\FabricaCLI\core`
+- [ ] "Python" aponta para `D:\teste\FabricaCLI\python\python.exe` (o embutido, não um Python do sistema)
 - [ ] `D:\teste\dados\teste_atualizacao\saida\prova.txt` foi criado
 
 ### 8. Cenários de borda (opcional, recomendado)

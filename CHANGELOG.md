@@ -31,10 +31,13 @@ O formato segue as recomendações de Keep a Changelog, adaptado às necessidade
 - `config.local.json` pode sobrepor `atualizacao.branch`/`atualizacao.remoto` por máquina (ex.: máquina de teste na `dev`).
 - Linha de identificação da instalação no menu principal (pasta, commit, branch local e origem da atualização), via `Updater.descrever()`.
 - Roteiro formal de validação do sistema de atualização (`docs/validacao-atualizacao.md`).
+- Distribuição portátil para Windows (ADR-0003): `scripts/montar_pacote.py` gera um `.zip` com o repositório, o Python embeddable 3.14.10 (com pip e dependências) e o MinGit 2.56.0.4, conferindo o SHA-256 dos downloads. Inclui o inicializador `FabricaCLI.bat`, que usa só o Python embutido, e `docs/distribuicao.md`.
+- Updater usa o Git embutido (`git/cmd/git.exe`) quando existe. A verificação da abertura tem limite de 10s e nunca abre janela de login.
 - `core/utils.py`: `definir_caminho_dados()` / `caminho_dados()` para registrar a pasta de dados de trabalho, e `sistema_atual()`.
 
 ### Alterado
 
+- README e roteiro de validação separam desenvolvimento (Conda) de instalação (pacote portátil). O ambiente de desenvolvimento passa a usar Python 3.14.
 - `ConfigManagerLocal` renomeado para `ConfigManagerPlugin` e `Escopo.LOCAL` para `Escopo.PLUGIN` (módulo `core/config/local.py` → `core/config/plugin.py`). O termo "local" passa a designar apenas o `config.local.json` por máquina.
 - `config.local.json` adicionado ao `.gitignore`.
 

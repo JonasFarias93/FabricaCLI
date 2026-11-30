@@ -22,6 +22,7 @@ from core.updater import (
     InfoInstalacao,
     Updater,
     _host_e_porta,
+    localizar_git,
     checar_conexao_padrao,
 )
 
@@ -357,3 +358,76 @@ class TestDescrever:
         assert info.commit is None
         assert "sem repositório Git" in info.resumo()
         assert isinstance(info, InfoInstalacao)
+
+
+# --- tempo limite, credenciais e Git embutido ----------------------------------------------
+
+@pytest.fixture
+def espiao_git(monkeypatch):
+    """Registra (comando, timeout, env) de cada chamada ao Git, executando-a de verdade."""
+    chamadas = []
+    original = subprocess.run
+
+    def _run(cmd, *args, **kwargs):
+        chamadas.append((cmd, kwargs.get("timeout"), kwargs.get("env") or {}))
+        return original(cmd, *args, **kwargs)
+
+    monkeypatch.setattr("core.updater.subprocess.run", _run)
+    return chamadas
+
+
+def _fetches(chamadas):
+    return [(t, env) for cmd, t, env in chamadas if "fetch" in cmd]
+
+
+class TestLimitesECredenciais:
+
+    def test_verificacao_usa_limite_curto_e_nunca_pede_login(self, repos, espiao_git):
+        Updater(repos.instalacao, timeout_verificacao=10.0, timeout_git=60.0).verificar()
+
+        [(timeout, env)] = _fetches(espiao_git)
+        assert timeout == 10.0
+        assert env["GCM_INTERACTIVE"] == "never"
+        assert env["GIT_TERMINAL_PROMPT"] == "0"
+
+    def test_atualizacao_manual_usa_limite_longo_e_permite_login(self, repos, espiao_git, pip_falso, monkeypatch):
+        monkeypatch.delenv("GCM_INTERACTIVE", raising=False)
+        Updater(repos.instalacao, timeout_verificacao=10.0, timeout_git=60.0,
+                executar_pip=pip_falso).atualizar()
+
+        [(timeout, env)] = _fetches(espiao_git)
+        assert timeout == 60.0
+        assert "GCM_INTERACTIVE" not in env
+
+    def test_fetch_lento_na_abertura_vira_erro_sem_travar(self, repos, monkeypatch):
+        original = subprocess.run
+        def _run(cmd, *args, **kwargs):
+            if "fetch" in cmd:
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+            return original(cmd, *args, **kwargs)
+        monkeypatch.setattr("core.updater.subprocess.run", _run)
+
+        status = Updater(repos.instalacao).verificar()
+
+        assert status.online is True
+        assert "Tempo esgotado" in status.erro
+
+
+class TestGitEmbutido:
+
+    def test_sem_git_embutido_usa_o_do_path(self, tmp_path):
+        assert localizar_git(tmp_path) == "git"
+
+    def test_prefere_git_embutido_da_instalacao(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("core.updater.NOME_EXECUTAVEL_GIT", "git.exe")
+        exe = tmp_path / "git" / "cmd" / "git.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("")
+
+        assert localizar_git(tmp_path) == str(exe)
+
+    def test_updater_chama_o_executavel_escolhido(self, repos, espiao_git):
+        import shutil
+        Updater(repos.instalacao, executavel_git=shutil.which("git")).descrever()
+
+        assert all(cmd[0] == shutil.which("git") for cmd, _, _ in espiao_git)

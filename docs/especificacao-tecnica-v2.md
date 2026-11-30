@@ -57,6 +57,8 @@ dados/                          ← FORA do Git. Caminho definido em config.loca
     └── saida/
 ```
 
+> **Implementação:** ver [ADR-0003](adr/0003-distribuicao-portatil.md) e `docs/distribuicao.md`. `python/` e `git/` (MinGit) ficam fora do repositório e chegam pelo pacote `.zip` gerado por `scripts/montar_pacote.py`. O Python fixado é o 3.14.10.
+
 ### Por que Python embutido
 
 - Garante que o Fabrica roda mesmo em máquina sem Python instalado.
@@ -143,6 +145,8 @@ Volta ao menu principal, já atualizado
 
 ### Detalhes da implementação (`core/updater.py`)
 
+- **Só na abertura do programa** (sem verificação agendada ou em segundo plano). Na verificação, o fetch tem **limite de 10s** e **nunca pede login** (`GCM_INTERACTIVE=never`). O "Atualizar Sistema" tem 60s e pode pedir login.
+- **Git embutido:** usa `git/cmd/git.exe` da instalação quando existe; senão, o `git` do PATH.
 - **`verificar()` nunca lança exceção.** Sem conexão, o resultado é `online=False`. Se o fetch falhar ou a pasta não for um repositório, o problema vai em `erro`. Em qualquer caso o Hub segue para o menu.
 - **Teste de conexão:** abre um socket TCP até o host do remoto (porta 443 para HTTPS, 22 para SSH, inclusive na sintaxe `git@host:repo`), com timeout padrão de 2s. Remoto em caminho local é tratado como online.
 - **Branch configurável:** padrão `main`, mas aceita `dev` para máquinas de teste.

@@ -5,7 +5,7 @@ __pycache__/
 *.pyd
 .Python
 *.egg-info/
-dist/
+/dist/
 build/
 *.egg
 
@@ -35,3 +35,8 @@ Thumbs.db
 
 # Configuração por máquina (ver ADR-0001)
 config.local.json
+
+# Distribuição portátil (ADR-0003): vêm do pacote, nunca do repositório
+/python/
+/git/
+/dist/
