@@ -7,5 +7,6 @@ dependencies:
   - pip
   - pip:
       - -r requirements.txt
+      - -r plugins/coleta_mac/requirements.txt
       - pytest
       - pytest-watch

@@ -1,13 +1,21 @@
 # Roadmap
 
-## v0.02 — pendências
+## v0.02 — em desenvolvimento
 
-Achados da validação da v0.01 (`docs/validacao-v0.01.md`), que não bloquearam a versão:
+Pendências da v0.01, já resolvidas na `dev`:
 
-- [ ] **Confirmação do `[A]` exibida duas vezes** no terminal Linux/WSL: o texto "O FabricaCLI será sincronizado…" aparece repetido antes do `(s/n)`. Provável causa: pergunta longa com quebra de linha no prompt do `console.input`.
-- [ ] **Atualização sem mudança entra no histórico** como `v0.01 → v0.01 (29d9f81 → 29d9f81)`. Registrar só quando houve mudança, ou como "já estava atualizado".
+- [x] Confirmação do `[A]` exibida duas vezes (digitação antecipada no terminal)
+- [x] Atualização sem mudança entrava no histórico
+
+Entregas:
+
+- [x] Modo pendrive (uso de campo nos PDVs)
+- [x] ADR-0005: interface para plugins
+- [x] Plugin `coleta_mac` (coleta + consulta)
+- [ ] **Validação de campo** (`docs/validacao-coleta-mac.md`): pendrive real, PDV com Wi-Fi, atualização rodando do pendrive
 
 ## Próximos plugins oficiais
 
-1. `coleta_mac`
-2. Atualização do BD
+1. ~~`coleta_mac`~~
+2. Atualização do BD (`pdv-toolkit/bd-config`)
+3. Configuração de rede (`pdv-toolkit/rede-config`)

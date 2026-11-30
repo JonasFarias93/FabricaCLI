@@ -82,6 +82,7 @@ Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (ent
 | docs/distribuicao.md | Instalação e geração do pacote portátil |
 | docs/validacao-atualizacao.md | Roteiro de validação do sistema de atualização |
 | docs/validacao-v0.01.md | Checklist de aprovação da v0.01 (passo 8 da esteira) |
+| docs/validacao-coleta-mac.md | Validação de campo do `coleta_mac` e do modo pendrive |
 | docs/ | Documentação técnica do núcleo |
 
 ---

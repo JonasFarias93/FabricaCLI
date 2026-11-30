@@ -10,6 +10,28 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ## [Não lançado]
 
+### Adicionado
+
+- Plugin oficial `coleta_mac`, adaptado do `pdv-toolkit/qr-code` (infra-automation):
+  - coleta só o MAC da **placa de rede com fio**: o Wi-Fi e as interfaces virtuais são ignorados pelo que o Linux informa, e não pelo nome;
+  - QR code em ASCII sem `:`;
+  - CSV com as mesmas colunas de antes;
+  - opção **Consultar MACs coletados**, com lista por data/hora, paginada, que mostra o QR de novo.
+- ADR-0005: plugins usam a interface do FabricaCLI (`self.ui`: escolher, mensagem, confirmar, mostrar_texto, pausar). Os protocolos foram movidos para `core/interface.py`.
+- Modo pendrive (uso de campo nos PDVs):
+  - pacote Linux sem links simbólicos e sem pastas desnecessárias (`share/`, `include/`);
+  - verificação de nomes que colidem por maiúsculas/minúsculas;
+  - pasta de dados salva como caminho relativo (`../dados`) quando fica ao lado da instalação;
+  - Git com `safe.directory` (pendrive com `sudo`) e `core.filemode=false` nos dois pacotes;
+  - inicializador avisa quando o pendrive está montado com `noexec`.
+
+### Corrigido
+
+- Confirmação do `[A]` aparecia duplicada quando havia teclas digitadas antes da pergunta. Agora a digitação antecipada é descartada, para que um "s" digitado antes da hora não confirme sozinho, e uma resposta inválida mostra "Responda s ou n".
+- Atualização sem mudança não entra mais no histórico.
+- Falha **durante** o `reset` não diz mais "Nada foi alterado": orienta a rodar o `[A]` de novo.
+- Caminho relativo da pasta de dados era lido a partir da pasta atual, e não da instalação.
+
 ## [v0.01] - 2026-11-30
 
 ### Adicionado
