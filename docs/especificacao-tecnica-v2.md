@@ -170,6 +170,15 @@ Regra: nenhuma mudança relevante deve ir para o `main` sem uma entrada correspo
 
 O `plugin_loader.py` varre `plugins/` a cada abertura do programa. Qualquer pasta nova com um `main.py` válido, herdando de `BasePlugin`, aparece automaticamente no menu — **sem alterar o núcleo**. Colar a pasta do plugin dentro de `plugins/` é suficiente.
 
+### Regras do `plugin_loader.py`
+
+- **Candidato a plugin:** uma subpasta de `plugins/` com `main.py`. Pastas que começam com `_` ou `.` (ex.: `__pycache__`) são ignoradas.
+- O `main.py` deve definir **exatamente uma** classe concreta herdeira de `BasePlugin`. Classes importadas de outros módulos não contam.
+- **Resiliência:** um plugin com erro de sintaxe, exceção na importação ou no construtor, `sys.exit()`, nenhuma classe ou várias classes **não derruba o Hub**. Ele vai para `ResultadoCarga.erros`, com mensagem e traceback, e os demais carregam normalmente.
+- **Compatibilidade:** plugins que não suportam o sistema atual vão para `ResultadoCarga.incompativeis` e ficam fora do menu.
+- **Isolamento:** cada plugin é importado como pacote próprio (`fabrica_plugins.<pasta>`), então imports relativos (`from .helpers import x`) funcionam com ou sem `__init__.py`.
+- **Recarga:** `carregar()`/`recarregar()` descarta os módulos da carga anterior, o que reflete plugins novos, alterados e removidos sem reiniciar o programa. Durante a importação não são gravados `.pyc`, para evitar reaproveitar bytecode antigo depois de um `reset --hard`.
+
 ### BasePlugin estendido
 
 ```python
