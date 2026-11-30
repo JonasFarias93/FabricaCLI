@@ -19,6 +19,8 @@ O formato segue as recomendações de Keep a Changelog, adaptado às necessidade
 - Definição da estratégia de configuração local e global.
 - Implementação do ConfigManager global e de plugin, com suporte a chaves aninhadas, valores padrão, chaves obrigatórias e persistência específica por escopo.
 - ADR-0001: terminologia dos escopos de configuração.
+- Contrato `BasePlugin` v2 (`core/base_plugin.py`): identidade, pastas de trabalho fora do Git (`pasta_entrada`, `pasta_saida`, `preparar_pastas`, `listar_arquivos_entrada` com filtro por `extensoes_aceitas`), `opcoes_execucao` e `suporta_sistema_atual()`.
+- `core/utils.py`: `definir_caminho_dados()` / `caminho_dados()` para registrar a pasta de dados de trabalho, e `sistema_atual()`.
 
 ### Alterado
 

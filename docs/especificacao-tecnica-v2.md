@@ -235,6 +235,15 @@ class BasePlugin(ABC):
         return Path(modulo.__file__).parent / "README.md"
 ```
 
+### Detalhes da implementação (`core/base_plugin.py`)
+
+- **`nome_pasta`** — identificador do plugin no disco, igual ao nome da pasta do plugin (`plugins/leitor_pdfs_x/` → `leitor_pdfs_x`). Também nomeia as pastas de trabalho em `dados/`.
+- **`pasta_plugin`** — pasta do código do plugin. `obter_caminho_readme()` aponta para o `README.md` que fica nela.
+- **`caminho_dados()`** (`core/utils.py`) — o Hub registra a pasta de dados na inicialização com `definir_caminho_dados()`, a partir da configuração por máquina. Se um plugin consultar as pastas de trabalho antes disso, recebe `CaminhoDadosNaoDefinidoError`. Assim o contrato não depende de como o `config.local.json` é lido (ver ADR-0001).
+- **`preparar_pastas()`** — cria `entrada/` e `saida/` caso não existam.
+- **`listar_arquivos_entrada()`** — lista só arquivos (ignora subpastas), em ordem alfabética. As extensões são comparadas sem diferenciar maiúsculas, e o ponto inicial é opcional (`"pdf"` equivale a `".pdf"`). Retorna lista vazia se a pasta de entrada não existir.
+- **`suporta_sistema_atual()`** — compara `sistemas_suportados` com o sistema em execução. O `plugin_loader` vai usar isso para esconder plugins incompatíveis.
+
 ### Padrão 1 — Plugin de arquivo (entrada → saída)
 
 Exemplo: ler vários PDFs de uma pasta e devolver formatados em outra.
