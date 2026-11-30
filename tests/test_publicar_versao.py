@@ -75,6 +75,11 @@ class TestPublicacao:
         assert git(projeto, "cat-file", "-t", "v0.02") == "tag"  # anotada
         assert git(projeto, "ls-remote", "--tags", "origin", "v0.02") == ""  # nada enviado
 
+    def test_lembra_de_trazer_a_versao_para_a_dev(self, projeto, capsys):
+        publicar(projeto)
+
+        assert "git switch dev && git merge main && git push origin dev" in capsys.readouterr().out
+
     def test_publicar_envia_branch_e_tag(self, projeto):
         commit = publicar(projeto, enviar=True)
 

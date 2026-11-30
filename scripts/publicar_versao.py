@@ -161,6 +161,11 @@ def publicar(
         git(raiz, "push", "-q", remoto, versao)
         log(f"Publicado: branch {branch} e tag {versao} em '{remoto}'.")
 
+    if branch == BRANCH_PRODUCAO:
+        # O commit da versão nasce só na main: sem trazê-lo para a dev, as duas divergem
+        # e o próximo 'merge --ff-only dev' falha (encontrado na publicação da v0.01).
+        log("Traga o commit da versão de volta para a dev:")
+        log(f"  git switch dev && git merge {BRANCH_PRODUCAO} && git push {remoto} dev")
     log("Passo 8: valide a atualização numa instalação independente (docs/validacao-atualizacao.md).")
     return commit
 

@@ -68,13 +68,15 @@ Execute "Teste de Atualização".
 
 | Bloco | OK? | Observações |
 |---|---|---|
-| A — Menu | | |
-| B — Diagnóstico | | |
-| C — Atualização com versão | | |
-| D — Proteção de branch | | |
-| E — Plugin | | |
+| A — Menu | ✅ | `FabricaCLI v0.01`, sem commit no menu |
+| B — Diagnóstico | ✅ | Repositório HTTPS; Python 3.14.7 da instalação; commit `1dbaff0` |
+| C — Atualização com versão | ✅ | `v0.01 → v0.01 (1dbaff0 → 29d9f81)`; plugin 1.0.1; log gravado |
+| D — Proteção de branch | ✅ | Verificação e `[A]` bloqueados duas vezes; commit inalterado; falhas no log |
+| E — Plugin | ✅ | Plugin, núcleo e Python carregados de `~/fabrica-teste/inst/FabricaCLI/` |
 
-Validado por: ________ Data: ________ Plataforma: Linux / Windows
+Validado por: Jonas Farias. Data: 30/11/2026. Plataforma: Linux (WSL2), pacote `FabricaCLI-1dbaff0-linux.tar.gz`.
+
+**Resultado:** v0.01 aprovada e publicada (commit `8b2eeaa`, tag `v0.01`). Achados menores, registrados para a v0.02 em `docs/roadmap.md`: confirmação do `[A]` exibida duas vezes; atualização sem mudança registrada no histórico.
 
 ## Se tudo passar: publicar a v0.01
 

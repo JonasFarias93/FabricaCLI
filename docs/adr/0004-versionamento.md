@@ -50,11 +50,12 @@ Cada atualização, e cada falha de atualização, vira uma linha JSON em **`log
 | 6. Criar a tag | o script cria a tag anotada |
 | 7. Publicar | `--publicar` envia branch e tag. Sem a opção, só prepara localmente |
 | 8. Validar numa instalação independente | manual: `docs/validacao-atualizacao.md` |
+| depois de publicar | trazer o commit da versão para a `dev`: `git switch dev && git merge main && git push origin dev`. O script lembra |
 
 Por padrão, o script só publica a partir da `main` (produção) e exige a árvore limpa.
 
 ## Consequências
 
 - O usuário passa a falar de versões ("atualizei da v0.01 para a v0.02"), e o suporte tem o commit exato no Diagnóstico e no log.
-- **A v0.01 ainda não tem tag.** Ela será criada pela esteira quando a entrega for aprovada (`python scripts/publicar_versao.py v0.01 --publicar`, na `main`).
+- **A v0.01 foi publicada em 30/11/2026** (commit `8b2eeaa`, tag `v0.01`), depois da validação em instalação independente (`docs/validacao-v0.01.md`).
 - O roteiro de validação passa a conferir a versão no título e o commit no Diagnóstico.
