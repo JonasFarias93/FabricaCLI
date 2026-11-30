@@ -12,6 +12,7 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ### Adicionado
 
+- `FalhaConhecida` (`core.base_plugin`): falha prevista pelo plugin, mostrada pelo Hub só com a mensagem, sem traceback.
 - Plugin oficial `coleta_mac`, adaptado do `pdv-toolkit/qr-code` (infra-automation):
   - coleta só o MAC da **placa de rede com fio**: o Wi-Fi e as interfaces virtuais são ignorados pelo que o Linux informa, e não pelo nome;
   - QR code em ASCII sem `:`;
@@ -27,6 +28,7 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ### Corrigido
 
+- `coleta_mac`: o QR é gerado **antes** de gravar o CSV, para que uma coleta não seja registrada sem o técnico ver o QR. Sem a biblioteca `qrcode`, aparece uma mensagem clara, sem traceback.
 - Confirmação do `[A]` aparecia duplicada quando havia teclas digitadas antes da pergunta. Agora a digitação antecipada é descartada, para que um "s" digitado antes da hora não confirme sozinho, e uma resposta inválida mostra "Responda s ou n".
 - Atualização sem mudança não entra mais no histórico.
 - Falha **durante** o `reset` não diz mais "Nada foi alterado": orienta a rodar o `[A]` de novo.

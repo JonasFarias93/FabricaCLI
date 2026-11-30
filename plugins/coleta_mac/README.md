@@ -46,7 +46,7 @@ A decisão usa o que o Linux informa sobre cada interface (`device`, `wireless`,
 
 - **"Nenhuma placa de rede com fio encontrada":** confira se a placa está habilitada na BIOS e se o driver carregou (`ip link`).
 - **"Cabo de rede não detectado":** é só um aviso. O MAC é coletado mesmo sem cabo.
-- **"Biblioteca 'qrcode' não encontrada":** use `[A] Atualizar Sistema` para instalar as dependências.
+- **"Biblioteca 'qrcode' não encontrada":** nada é gravado. Use `[A] Atualizar Sistema` para instalar as dependências. No clone de desenvolvimento, rode com o ambiente ativo (`conda activate fabricacli`), e não com o `python3` do sistema.
 
 ## Dependências
 

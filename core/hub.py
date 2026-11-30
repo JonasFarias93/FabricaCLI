@@ -24,7 +24,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from core.base_plugin import BasePlugin
+from core.base_plugin import BasePlugin, FalhaConhecida
 from core.config import ConfigManagerGlobal, ConfigManagerMaquina
 from core.config_manager import ConfigError
 from core.interface import Interface
@@ -263,6 +263,10 @@ class Hub:
             plugin.executar(opcao)
         except KeyboardInterrupt:
             self.ui.mensagem("Execução interrompida pelo usuário.", "aviso")
+            self.ui.pausar()
+            return False
+        except FalhaConhecida as erro:  # prevista pelo plugin: mensagem clara, sem traceback
+            self.ui.mensagem(f"{plugin.nome}: {erro}", "erro")
             self.ui.pausar()
             return False
         except (Exception, SystemExit) as erro:  # noqa: BLE001 — falha do plugin não derruba o Hub

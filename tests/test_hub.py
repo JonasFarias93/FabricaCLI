@@ -475,6 +475,16 @@ class TestMenuPlugin:
         assert ui.textos_exibidos == [("Código", "QR AQUI")]
         assert "escolheu 2" in ui.textos("sucesso")
 
+    def test_falha_conhecida_mostra_so_a_mensagem(self, raiz, ja_configurado, plugin):
+        plugin("previsto", "Previsto", corpo="""
+            from core.base_plugin import FalhaConhecida
+            raise FalhaConhecida("planilha sem a coluna 'loja'")
+        """)
+        ui = InterfaceFalsa("1", "1", "V", "S")
+
+        assert Hub(raiz, ui, UpdaterFalso()).executar() == 0
+        assert ui.textos("erro") == ["Previsto: planilha sem a coluna 'loja'"]
+
     def test_ctrl_c_durante_plugin_volta_ao_menu(self, raiz, ja_configurado, plugin):
         plugin("longo", corpo="raise KeyboardInterrupt")
         ui = InterfaceFalsa("1", "1", "V", "S")

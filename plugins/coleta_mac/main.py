@@ -22,7 +22,7 @@ POR_PAGINA = 10
 class ColetaMac(BasePlugin):
     nome = "Coleta de MAC"
     descricao = "MAC da placa de rede com fio, com QR code para o leitor"
-    versao = "1.0.0"
+    versao = "1.0.1"
 
     OPCAO_COLETAR = "Coletar MAC desta máquina"
     OPCAO_CONSULTAR = "Consultar MACs coletados"
@@ -73,8 +73,9 @@ class ColetaMac(BasePlugin):
                              "aviso")
 
         coleta = planilha.Coleta(socket.gethostname(), placa.nome, placa.mac, planilha.agora())
+        codigo = qr.qr_ascii(qr.conteudo_qr(coleta.mac))  # antes de gravar: sem QR, não registra
         planilha.registrar(self.arquivo_csv, coleta)
-        self._mostrar(coleta)
+        self._mostrar(coleta, codigo)
         self.ui.mensagem(f"Gravado em: {self.arquivo_csv}", "sucesso")
 
     def _escolher_placa(self, placas: list[rede.Placa]) -> rede.Placa | None:
@@ -127,8 +128,9 @@ class ColetaMac(BasePlugin):
 
     # --- exibição ----------------------------------------------------------------------
 
-    def _mostrar(self, coleta: planilha.Coleta) -> None:
+    def _mostrar(self, coleta: planilha.Coleta, codigo: str | None = None) -> None:
         conteudo = qr.conteudo_qr(coleta.mac)
+        codigo = codigo or qr.qr_ascii(conteudo)
         self.ui.mostrar_texto(
             f"Hostname  : {coleta.hostname}\n"
             f"Interface : {coleta.interface}\n"
@@ -136,5 +138,5 @@ class ColetaMac(BasePlugin):
             f"Data/Hora : {coleta.data_hora_exibicao}",
             titulo="Coleta de MAC",
         )
-        self.ui.mostrar_texto(qr.qr_ascii(conteudo), titulo="Aponte o leitor de código de barras para a tela")
+        self.ui.mostrar_texto(codigo, titulo="Aponte o leitor de código de barras para a tela")
         self.ui.mostrar_texto(f"Conteúdo do QR: {conteudo}")

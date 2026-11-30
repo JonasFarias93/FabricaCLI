@@ -347,3 +347,35 @@ def test_pelo_hub_coleta_e_consulta(tmp_path, sysfs, monkeypatch):
     assert "PDV-0123,enp2s0,9C:6B:00:D3:9A:0E" in csv_final.read_text()
     assert ui.rotulos(1)[:2] == [COLETAR, CONSULTAR]
     assert [t for t in ui.textos_exibidos if t[1] == "Conteúdo do QR: 9C6B00D39A0E"].__len__() == 2
+
+
+# --- dependência ausente (visto no clone rodando com o Python do sistema) ---------------
+
+def test_sem_qrcode_nao_grava_e_mostra_mensagem_clara(tmp_path, sysfs, monkeypatch):
+    import shutil
+    from core.hub import Hub
+    from tests.test_hub import UpdaterFalso
+
+    raiz = tmp_path / "fabrica"
+    shutil.copytree(RAIZ_PROJETO / "plugins" / "coleta_mac", raiz / "plugins" / "coleta_mac",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    (raiz / "config.local.json").write_text('{"dados": {"caminho": "../dados"}}')
+    sysfs("enp2s0", "9c:6b:00:d3:9a:0e")
+    monkeypatch.setitem(sys.modules, "qrcode", None)  # import qrcode -> ImportError
+
+    import core.plugin_loader as pl
+    original = pl.PluginLoader.carregar
+
+    def carregar_com_sysfs(self):
+        resultado = original(self)
+        monkeypatch.setattr(sys.modules["fabrica_plugins.coleta_mac.rede"], "BASE_SYSFS", sysfs.base)
+        return resultado
+    monkeypatch.setattr(pl.PluginLoader, "carregar", carregar_com_sysfs)
+
+    ui = InterfaceFalsa("1", "1", "V", "S")
+    Hub(raiz, ui, UpdaterFalso()).executar()
+
+    assert not (tmp_path / "dados" / "coleta_mac" / "saida" / "macs_coletados.csv").exists()
+    [mensagem] = ui.textos("erro")
+    assert "qrcode" in mensagem and "nada foi gravado" in mensagem
+    assert "Traceback" not in mensagem

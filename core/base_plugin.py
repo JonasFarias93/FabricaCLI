@@ -21,6 +21,13 @@ from core.interface import InterfacePlugin
 from core.utils import caminho_dados, sistema_atual
 
 
+class FalhaConhecida(Exception):
+    """
+    Falha prevista pelo plugin (ex.: dependência ausente, arquivo de entrada inválido).
+    O Hub mostra só a mensagem, sem traceback: ela deve dizer ao técnico o que fazer.
+    """
+
+
 class InterfaceNaoDefinidaError(RuntimeError):
     """O plugin usou self.ui antes de o Hub entregar a interface."""
 

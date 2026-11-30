@@ -8,6 +8,8 @@ anterior, mantida). O CSV continua com o MAC formatado, com ':'.
 
 import io
 
+from core.base_plugin import FalhaConhecida
+
 
 def conteudo_qr(mac: str) -> str:
     return mac.replace(":", "").replace("-", "").upper()
@@ -17,9 +19,10 @@ def qr_ascii(conteudo: str) -> str:
     try:
         import qrcode  # dependência do plugin (requirements.txt)
     except ImportError as erro:
-        raise RuntimeError(
-            "Biblioteca 'qrcode' não encontrada. Use [A] Atualizar Sistema para instalar "
-            "as dependências do plugin."
+        raise FalhaConhecida(
+            "Biblioteca 'qrcode' não encontrada, então nada foi gravado. Use [A] Atualizar Sistema "
+            "para instalar as dependências. No clone de desenvolvimento, ative o ambiente: "
+            "conda activate fabricacli."
         ) from erro
 
     codigo = qrcode.QRCode(border=2)
