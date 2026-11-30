@@ -71,6 +71,21 @@ class ResultadoAtualizacao:
         )
 
 
+@dataclass(frozen=True)
+class InfoInstalacao:
+    """Identifica a instalação em execução (útil para validar cópias independentes)."""
+    raiz: Path
+    ref_remota: str
+    branch_local: str | None = None
+    commit: str | None = None
+
+    def resumo(self) -> str:
+        if self.commit is None:
+            return f"Instalação: {self.raiz} · sem repositório Git"
+        return (f"Instalação: {self.raiz} · commit {self.commit[:7]} "
+                f"({self.branch_local}) · atualiza de {self.ref_remota}")
+
+
 # (comando pip completo) -> (sucesso, saída combinada)
 ExecutorPip = Callable[[list[str]], tuple[bool, str]]
 # (url do remoto, timeout em segundos) -> conectado?
@@ -132,6 +147,18 @@ class Updater:
     @property
     def ref_remota(self) -> str:
         return f"{self.remoto}/{self.branch}"
+
+    def descrever(self) -> InfoInstalacao:
+        """Pasta, branch local e commit desta instalação. Nunca lança exceção."""
+        try:
+            return InfoInstalacao(
+                raiz=self.raiz_repo.resolve(),
+                ref_remota=self.ref_remota,
+                branch_local=self._git("rev-parse", "--abbrev-ref", "HEAD"),
+                commit=self._git("rev-parse", "HEAD"),
+            )
+        except AtualizacaoError:
+            return InfoInstalacao(raiz=self.raiz_repo.resolve(), ref_remota=self.ref_remota)
 
     # --- verificação automática -------------------------------------------------
 

@@ -13,7 +13,12 @@ import pytest
 
 from core import utils
 from core.hub import ARQUIVO_CONFIG_MAQUINA, Hub
-from core.updater import AtualizacaoError, ResultadoAtualizacao, StatusAtualizacao
+from core.updater import (
+    AtualizacaoError,
+    InfoInstalacao,
+    ResultadoAtualizacao,
+    StatusAtualizacao,
+)
 
 
 class InterfaceFalsa:
@@ -81,6 +86,10 @@ class UpdaterFalso:
 
     def verificar(self):
         return self.status
+
+    def descrever(self):
+        commit = self.resultado.commit_depois if self.chamadas_atualizar else self.status.commit_local
+        return InfoInstalacao(Path("/fabrica"), "origin/main", "main", (commit or "") + "0000000")
 
     def atualizar(self):
         self.chamadas_atualizar += 1
@@ -214,6 +223,17 @@ class TestPrimeiraExecucao:
         assert (hub.updater.remoto, hub.updater.branch) == ("upstream", "dev")
         assert hub.status.erro
 
+    def test_config_local_sobrepoe_branch_do_config_global(self, raiz, tmp_path):
+        (raiz / "config.json").write_text(json.dumps({"atualizacao": {"remoto": "origin", "branch": "main"}}))
+        (raiz / ARQUIVO_CONFIG_MAQUINA).write_text(json.dumps({
+            "dados": {"caminho": str(tmp_path / "d")}, "atualizacao": {"branch": "dev"},
+        }))
+        hub = Hub(raiz, InterfaceFalsa())
+
+        hub.inicializar()
+
+        assert (hub.updater.remoto, hub.updater.branch) == ("origin", "dev")
+
 
 # --- menu principal ---------------------------------------------------------------------
 
@@ -250,6 +270,14 @@ class TestMenuPrincipal:
         Hub(raiz, ui, UpdaterFalso(status=status)).executar()
 
         assert any(trecho in linha for linha in ui.menus[0][2])
+
+    def test_cabecalho_identifica_a_instalacao(self, raiz, ja_configurado):
+        ui = InterfaceFalsa("S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        assert ui.menus[0][2][0].startswith("Instalação: ")
+        assert "atualiza de origin/main" in ui.menus[0][2][0]
 
     def test_sem_plugins_orienta_o_usuario(self, raiz, ja_configurado):
         ui = InterfaceFalsa("S")
@@ -374,6 +402,7 @@ class TestAtualizarSistema:
         Hub(raiz, ui, updater).executar()
 
         assert ui.resultados == [resultado]
+        assert "commit b000000" in ui.menus[1][2][0]  # identificação atualizada após o reset
         assert "Novo — Descrição Novo" in ui.rotulos(1)
         assert "🔔" not in dict(ui.menus[1][1])["A"]
 

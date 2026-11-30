@@ -19,6 +19,7 @@ import pytest
 
 from core.updater import (
     AtualizacaoError,
+    InfoInstalacao,
     Updater,
     _host_e_porta,
     checar_conexao_padrao,
@@ -329,3 +330,30 @@ class TestRequerReinicio:
 
         assert resultado.arquivos_alterados == []
         assert resultado.requer_reinicio is False
+
+
+# --- identificação da instalação -----------------------------------------------------------
+
+class TestDescrever:
+
+    def test_descreve_pasta_branch_e_commit(self, repos, updater):
+        info = updater.descrever()
+
+        assert info.raiz == repos.instalacao.resolve()
+        assert info.branch_local == "main"
+        assert info.commit == git(repos.instalacao, "rev-parse", "HEAD")
+        assert info.ref_remota == "origin/main"
+        assert f"commit {info.commit[:7]} (main) · atualiza de origin/main" in info.resumo()
+
+    def test_commit_muda_apos_atualizar(self, repos, updater):
+        novo = repos.publicar({"x.txt": "1"}, "feat: x")
+        updater.atualizar()
+
+        assert updater.descrever().commit == novo
+
+    def test_fora_de_repositorio_nao_lanca(self, tmp_path):
+        info = Updater(tmp_path).descrever()
+
+        assert info.commit is None
+        assert "sem repositório Git" in info.resumo()
+        assert isinstance(info, InfoInstalacao)

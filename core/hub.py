@@ -65,6 +65,7 @@ class Hub:
         self.updater = updater
         self.carga = ResultadoCarga()
         self.status = StatusAtualizacao(online=False)
+        self.info = None
 
     # --- ciclo de vida ------------------------------------------------------------
 
@@ -94,12 +95,22 @@ class Hub:
         if self.updater is None:
             self.updater = Updater(
                 self.raiz,
-                remoto=self.config.obter("atualizacao.remoto", "origin"),
-                branch=self.config.obter("atualizacao.branch", "main"),
+                remoto=self._config_atualizacao("remoto", "origin"),
+                branch=self._config_atualizacao("branch", "main"),
             )
 
         self.carga = self.loader.carregar()
         self.status = self.updater.verificar()
+        self.info = self.updater.descrever()
+
+    def _config_atualizacao(self, chave: str, padrao: str) -> str:
+        """config.local.json (por máquina) tem prioridade sobre o config.json versionado.
+
+        Assim uma máquina de teste aponta para outra branch sem alterar um arquivo
+        versionado, que seria revertido pelo 'reset --hard' da própria atualização.
+        """
+        nome = f"atualizacao.{chave}"
+        return self.config_maquina.obter(nome) or self.config.obter(nome, padrao)
 
     # --- primeira execução ------------------------------------------------------------
 
@@ -165,7 +176,7 @@ class Hub:
         return True
 
     def _cabecalho_principal(self) -> list[str]:
-        linhas = []
+        linhas = [self.info.resumo()] if self.info else []
         if self.status.disponivel:
             linhas.append("🔔 Atualização disponível — use [A] Atualizar Sistema")
         elif self.status.erro:
@@ -252,6 +263,7 @@ class Hub:
         )
         if resultado.houve_mudanca:
             self.carga = self.loader.recarregar()
+        self.info = self.updater.descrever()
 
         if resultado.requer_reinicio:
             self.ui.mensagem(

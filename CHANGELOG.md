@@ -28,6 +28,9 @@ O formato segue as recomendações de Keep a Changelog, adaptado às necessidade
 - `ResultadoAtualizacao.arquivos_alterados` e `requer_reinicio`.
 - `config.json` com as configurações de atualização (`remoto`, `branch`), `requirements.txt` do núcleo (`rich>=13`) e `plugins/README.md`.
 - Teste de ponta a ponta executando `main.py` com a interface real.
+- `config.local.json` pode sobrepor `atualizacao.branch`/`atualizacao.remoto` por máquina (ex.: máquina de teste na `dev`).
+- Linha de identificação da instalação no menu principal (pasta, commit, branch local e origem da atualização), via `Updater.descrever()`.
+- Roteiro formal de validação do sistema de atualização (`docs/validacao-atualizacao.md`).
 - `core/utils.py`: `definir_caminho_dados()` / `caminho_dados()` para registrar a pasta de dados de trabalho, e `sistema_atual()`.
 
 ### Alterado
