@@ -81,6 +81,7 @@ Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (ent
 | plugins/README.md | Como criar um plugin |
 | docs/distribuicao.md | Instalação e geração do pacote portátil |
 | docs/validacao-atualizacao.md | Roteiro de validação do sistema de atualização |
+| docs/validacao-v0.01.md | Checklist de aprovação da v0.01 (passo 8 da esteira) |
 | docs/ | Documentação técnica do núcleo |
 
 ---
