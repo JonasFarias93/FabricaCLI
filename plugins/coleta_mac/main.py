@@ -22,7 +22,7 @@ POR_PAGINA = 10
 class ColetaMac(BasePlugin):
     nome = "Coleta de MAC"
     descricao = "MAC da placa de rede com fio, com QR code para o leitor"
-    versao = "1.0.1"
+    versao = "1.0.2"
 
     OPCAO_COLETAR = "Coletar MAC desta máquina"
     OPCAO_CONSULTAR = "Consultar MACs coletados"
@@ -136,7 +136,6 @@ class ColetaMac(BasePlugin):
             f"Interface : {coleta.interface}\n"
             f"MAC       : {coleta.mac}\n"
             f"Data/Hora : {coleta.data_hora_exibicao}",
-            titulo="Coleta de MAC",
         )
         self.ui.mostrar_texto(codigo, titulo="Aponte o leitor de código de barras para a tela")
         self.ui.mostrar_texto(f"Conteúdo do QR: {conteudo}")

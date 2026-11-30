@@ -26,6 +26,7 @@ Sem um caminho oficial, cada plugin usaria `print`/`input` por conta própria, c
 
 3. A interface completa do Hub (`Interface`) estende a dos plugins com atualização, diagnóstico e erros de plugins. As duas ficam em `core/interface.py`, e não no Hub, para evitar import circular com o `BasePlugin`.
 4. Usar `self.ui` antes da entrega gera `InterfaceNaoDefinidaError`, com uma mensagem clara.
+5. **Caixa de saída:** durante `executar()`, o Hub abre `ui.saida_plugin(nome)`. Tudo o que o plugin mostra por `mensagem` e `mostrar_texto` vai para uma caixa com borda verde, diferente do menu azul. A caixa é desenhada antes de cada pergunta (`escolher`, `confirmar`, `pausar`) e ao terminar. O "concluído" e o "Pressione Enter" do Hub ficam fora dela. `print` não entra na caixa: use `self.ui`.
 
 ## Consequências
 

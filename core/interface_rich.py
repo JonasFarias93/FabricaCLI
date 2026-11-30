@@ -7,17 +7,23 @@ README.md dos plugins (papel do antigo ``markdown_viewer``).
 """
 
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
-from rich.console import Console
+from rich.console import Console, Group, RenderableType
 from rich.markdown import Markdown
 from rich.panel import Panel
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
 from core.plugin_loader import ErroPlugin
 from core.updater import ResultadoAtualizacao
 from core.versao import exibir
+
+COR_MENU = "cyan"
+COR_SAIDA_PLUGIN = "green"
 
 ESTILOS = {
     "info": ("cyan", "ℹ"),
@@ -48,6 +54,38 @@ class InterfaceRich:
     def __init__(self, console: Console | None = None, limpar_tela: bool = True) -> None:
         self.console = console or Console()
         self.limpar_tela = limpar_tela
+        # Caixa de saída do plugin em andamento (título e conteúdo acumulado), ou None.
+        self._saida_titulo: str | None = None
+        self._saida_itens: list[RenderableType] = []
+
+    # --- caixa de saída do plugin ----------------------------------------------------
+
+    @contextmanager
+    def saida_plugin(self, titulo: str) -> Iterator[None]:
+        """
+        Agrupa numa caixa tudo o que o plugin mostrar (textos, QR, mensagens). A caixa é
+        desenhada antes de cada pergunta (escolher, confirmar, pausar) e ao terminar;
+        o que o Hub mostra depois ("concluído", "Pressione Enter") fica fora dela.
+        """
+        self._saida_titulo, self._saida_itens = titulo, []
+        try:
+            yield
+        finally:
+            self._descarregar_saida()
+            self._saida_titulo = None
+
+    def _na_saida(self, item: RenderableType) -> bool:
+        if self._saida_titulo is None:
+            return False
+        self._saida_itens.append(item)
+        return True
+
+    def _descarregar_saida(self) -> None:
+        if self._saida_titulo is None or not self._saida_itens:
+            return
+        self.console.print(Panel(Group(*self._saida_itens), title=f"[bold]{self._saida_titulo}[/]",
+                                 border_style=COR_SAIDA_PLUGIN, padding=(0, 1)))
+        self._saida_itens = []
 
     def _ler(self, prompt: str) -> str:
         return self.console.input(prompt)
@@ -65,6 +103,7 @@ class InterfaceRich:
 
     def escolher(self, titulo: str, opcoes: list[tuple[str, str]],
                  cabecalho: list[str] | None = None) -> str:
+        self._descarregar_saida()
         if self.limpar_tela:
             self.console.clear()
 
@@ -78,7 +117,7 @@ class InterfaceRich:
         if cabecalho:
             conteudo.add_row("")
         conteudo.add_row(tabela)
-        self.console.print(Panel(conteudo, title=f"[bold]{titulo}[/]", border_style="cyan"))
+        self.console.print(Panel(conteudo, title=f"[bold]{titulo}[/]", border_style=COR_MENU))
 
         validas = {chave.upper(): chave for chave, _ in opcoes}
         while True:
@@ -89,12 +128,15 @@ class InterfaceRich:
 
     def mensagem(self, texto: str, tipo: str = "info") -> None:
         cor, icone = ESTILOS.get(tipo, ESTILOS["info"])
+        if self._na_saida(Text.assemble((f"{icone} ", cor), texto)):
+            return
         self.console.print(f"[{cor}]{icone}[/] ", end="")
         self.console.print(texto, markup=False, highlight=False)
 
     def confirmar(self, pergunta: str) -> bool:
         # Teclas digitadas antes da pergunta aparecer (ex.: um Enter ou um 's' a mais)
         # não podem responder sozinhas uma confirmação. Encontrado na validação da v0.01.
+        self._descarregar_saida()
         descartar_digitacao_antecipada()
         while True:
             resposta = self._ler(f"{pergunta} [bold](s/n)[/] ").strip().lower()
@@ -105,12 +147,18 @@ class InterfaceRich:
             self.console.print("[yellow]Responda s (sim) ou n (não).[/]")
 
     def mostrar_texto(self, texto: str, titulo: str | None = None) -> None:
+        # Sem quebra de linha: um QR code em ASCII não pode ser reformatado.
+        if self._saida_titulo is not None:
+            if titulo:
+                self._na_saida(Rule(f"[bold]{titulo}[/]", style=COR_SAIDA_PLUGIN))
+            self._na_saida(Text(texto, no_wrap=True, overflow="ignore"))
+            return
         if titulo:
             self.console.rule(f"[bold]{titulo}[/]")
-        # Sem quebra de linha nem corte: um QR code em ASCII não pode ser reformatado.
         self.console.print(Text(texto), no_wrap=True, crop=False, soft_wrap=True)
 
     def mostrar_markdown(self, texto: str) -> None:
+        self._descarregar_saida()
         if self.limpar_tela:
             self.console.clear()
         self.console.print(Markdown(texto))
@@ -165,4 +213,5 @@ class InterfaceRich:
         self.console.print(tabela)
 
     def pausar(self) -> None:
+        self._descarregar_saida()
         self._ler("[dim]Pressione Enter para continuar...[/]")

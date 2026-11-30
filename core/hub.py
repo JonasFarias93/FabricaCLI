@@ -260,7 +260,9 @@ class Hub:
         try:
             plugin.definir_interface(self.ui)  # ADR-0005: o plugin conversa pela mesma interface
             plugin.preparar_pastas()
-            plugin.executar(opcao)
+            # A saída do plugin fica numa caixa; "concluído" e "Pressione Enter" ficam fora.
+            with self.ui.saida_plugin(plugin.nome):
+                plugin.executar(opcao)
         except KeyboardInterrupt:
             self.ui.mensagem("Execução interrompida pelo usuário.", "aviso")
             self.ui.pausar()

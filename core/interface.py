@@ -14,6 +14,7 @@ futura para Textual (especificação v2, seção 5) só precisa cumprir estes co
 from __future__ import annotations
 
 from pathlib import Path
+from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:  # evita import circular: plugin_loader -> base_plugin -> interface
@@ -51,3 +52,7 @@ class Interface(InterfacePlugin, Protocol):
     def mostrar_resultado_atualizacao(self, resultado: ResultadoAtualizacao) -> None: ...
     def mostrar_erros_plugins(self, erros: list[ErroPlugin]) -> None: ...
     def mostrar_diagnostico(self, itens: list[tuple[str, str]]) -> None: ...
+
+    def saida_plugin(self, titulo: str) -> AbstractContextManager[None]:
+        """Agrupa a saída do plugin numa caixa própria, durante a execução."""
+        ...

@@ -123,6 +123,59 @@ class TestSaida:
         assert linha_longa in texto  # inteira, numa linha só
         assert "[bold]x[/bold]" in texto and "QR" in texto
 
+    def test_saida_do_plugin_fica_numa_caixa_e_pausar_fora(self, ui):
+        ui.entradas.append("")
+        with ui.saida_plugin("Coleta de MAC"):
+            ui.mostrar_texto("MAC : 00:15:5D:57:9C:29", titulo="Coleta de MAC")
+            ui.mensagem("Gravado em: /dados/macs.csv", "sucesso")
+        ui.mensagem("'Coleta de MAC' concluído.", "sucesso")
+
+        linhas = saida(ui).splitlines()
+        topo = next(i for i, l in enumerate(linhas) if l.startswith("╭") and "Coleta de MAC" in l)
+        base = next(i for i, l in enumerate(linhas) if l.startswith("╰") and i > topo)
+        dentro = "\n".join(linhas[topo:base + 1])
+        assert "MAC : 00:15:5D:57:9C:29" in dentro and "Gravado em" in dentro
+        assert any("concluído" in l for l in linhas[base + 1:])  # Hub: fora da caixa
+
+    def test_caixa_e_desenhada_antes_de_cada_pergunta(self, ui):
+        ui.entradas += ["1", ""]
+        with ui.saida_plugin("Plugin"):
+            ui.mostrar_texto("primeira parte")
+            ui.escolher("Menu do plugin", [("1", "Um")])
+            ui.mostrar_texto("segunda parte")
+            ui.pausar()
+
+        texto = saida(ui)
+        assert texto.index("primeira parte") < texto.index("Menu do plugin") < texto.index("segunda parte")
+        assert texto.count("╭") == 3  # caixa 1, menu, caixa 2
+
+    def test_caixa_e_desenhada_mesmo_com_erro(self, ui):
+        with pytest.raises(ValueError):
+            with ui.saida_plugin("Plugin"):
+                ui.mostrar_texto("antes do erro")
+                raise ValueError("falhou")
+
+        assert "antes do erro" in saida(ui) and "╰" in saida(ui)
+
+    def test_qr_dentro_da_caixa_nao_quebra(self, ui):
+        qr = "\n".join(["█▀▄" * 30] * 3)  # 90 colunas num console de 100 (caixa tem bordas)
+        with ui.saida_plugin("QR"):
+            ui.mostrar_texto(qr)
+
+        assert all("█▀▄" * 30 in l for l in saida(ui).splitlines() if "█" in l)
+
+    def test_sem_conteudo_nao_desenha_caixa_vazia(self, ui):
+        with ui.saida_plugin("Nada"):
+            pass
+
+        assert "╭" not in saida(ui)
+
+    def test_fora_da_caixa_continua_como_antes(self, ui):
+        ui.mostrar_texto("solto", titulo="T")
+        ui.mensagem("aviso solto", "aviso")
+
+        assert "╭" not in saida(ui) and "solto" in saida(ui) and "aviso solto" in saida(ui)
+
     def test_markdown_e_renderizado(self, ui):
         ui.mostrar_markdown("# Manual\n\n- item")
 

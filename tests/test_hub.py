@@ -32,6 +32,7 @@ class InterfaceFalsa:
         self.erros_exibidos = []
         self.diagnosticos = []
         self.textos_exibidos = []
+        self.caixas = []
         self.perguntas_dados: list[Path] = []
         self.confirmacoes: list[str] = []
 
@@ -71,6 +72,15 @@ class InterfaceFalsa:
 
     def mostrar_texto(self, texto, titulo=None):
         self.textos_exibidos.append((titulo, texto))
+
+    def saida_plugin(self, titulo):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def _caixa():
+            self.caixas.append(titulo)
+            yield
+        return _caixa()
 
     def pausar(self):
         pass
@@ -460,6 +470,14 @@ class TestMenuPlugin:
 
         assert Hub(raiz, ui, UpdaterFalso()).executar() == 0
         assert any(trecho in t and "Traceback" in t for t in ui.textos("erro"))
+
+    def test_execucao_do_plugin_abre_caixa_de_saida(self, raiz, ja_configurado, plugin):
+        plugin("simples", "Simples")
+        ui = InterfaceFalsa("1", "1", "V", "S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        assert ui.caixas == ["Simples"]
 
     def test_plugin_conversa_pela_interface_do_hub(self, raiz, ja_configurado, plugin):
         plugin("interativo", corpo="""

@@ -12,6 +12,7 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ### Adicionado
 
+- A saída dos plugins aparece numa **caixa própria**, com borda verde, separada do menu azul. Mensagens, textos e QR do plugin ficam dentro dela; o "concluído" e o "Pressione Enter" ficam fora. A caixa é desenhada antes de cada pergunta do plugin.
 - `FalhaConhecida` (`core.base_plugin`): falha prevista pelo plugin, mostrada pelo Hub só com a mensagem, sem traceback.
 - Plugin oficial `coleta_mac`, adaptado do `pdv-toolkit/qr-code` (infra-automation):
   - coleta só o MAC da **placa de rede com fio**: o Wi-Fi e as interfaces virtuais são ignorados pelo que o Linux informa, e não pelo nome;

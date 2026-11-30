@@ -9,7 +9,7 @@ from core.base_plugin import BasePlugin
 class TesteAtualizacao(BasePlugin):
     nome = "Teste de Atualização"
     descricao = "Mostra de onde o FabricaCLI está rodando (validação do updater)"
-    versao = "1.0.1"
+    versao = "1.0.2"
 
     def executar(self, opcao=None):
         nucleo = Path(core.base_plugin.__file__).resolve().parent
@@ -19,5 +19,5 @@ class TesteAtualizacao(BasePlugin):
             f"Python: {sys.executable}",
             f"Executado em: {datetime.now():%d/%m/%Y %H:%M:%S}",
         ]
-        print("\n".join(linhas))
+        self.ui.mostrar_texto("\n".join(linhas), titulo="Origem desta instalação")
         (self.pasta_saida / "prova.txt").write_text("\n".join(linhas), encoding="utf-8")
