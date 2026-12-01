@@ -180,3 +180,78 @@ class TestSaida:
         ui.mostrar_markdown("# Manual\n\n- item")
 
         assert "Manual" in saida(ui) and "item" in saida(ui)
+
+
+# --- identidade visual -------------------------------------------------------------------
+
+def _ui_largura(monkeypatch, largura):
+    console = Console(file=io.StringIO(), width=largura, force_terminal=False, color_system=None)
+    interface = InterfaceRich(console=console, limpar_tela=True)
+    limpezas = []
+    monkeypatch.setattr(console, "clear", lambda *a, **k: limpezas.append(1))
+    entradas = []
+    monkeypatch.setattr(interface, "_ler", lambda prompt: entradas.pop(0))
+    return interface, limpezas, entradas
+
+
+class TestIdentidadeVisual:
+
+    def test_logo_alinhado(self):
+        from core import identidade
+        linhas = identidade.LOGO.splitlines()
+        assert len(linhas) == 6
+        assert {len(l) for l in linhas} == {identidade.LARGURA_LOGO}
+
+    def test_abertura_em_80_colunas_cabe_sem_quebrar(self, monkeypatch):
+        from core import identidade
+        ui, _, _ = _ui_largura(monkeypatch, 80)
+
+        ui.mostrar_abertura("v0.01")
+
+        texto = ui.console.file.getvalue()
+        primeira_linha_logo = identidade.LOGO.splitlines()[0].rstrip()
+        assert primeira_linha_logo in texto
+        assert all(len(l) <= 80 for l in texto.splitlines())
+        for trecho in ["CENTRAL DE FERRAMENTAS OPERACIONAIS", "Versão v0.01",
+                       "Fábrica de Farmácias · RD Saúde", "TECNOLOGIA A SERVIÇO DA OPERAÇÃO"]:
+            assert trecho in texto
+        assert len(texto.splitlines()) <= 16  # compacta: sobra espaço para o menu
+
+    def test_terminal_estreito_usa_nome_em_texto(self, monkeypatch):
+        ui, _, _ = _ui_largura(monkeypatch, 60)
+
+        ui.mostrar_abertura("v0.01")
+
+        texto = ui.console.file.getvalue()
+        assert "F A B R I C A   C L I" in texto and "███" not in texto
+        assert all(len(l) <= 60 for l in texto.splitlines())
+
+    def test_primeiro_menu_aparece_abaixo_da_abertura(self, monkeypatch):
+        ui, limpezas, entradas = _ui_largura(monkeypatch, 80)
+        entradas += ["S", "S"]
+
+        ui.mostrar_abertura("v0.01")
+        depois_da_abertura = len(limpezas)
+        ui.escolher("FabricaCLI v0.01", [("S", "Sair")])
+        ui.escolher("FabricaCLI v0.01", [("S", "Sair")])
+
+        assert len(limpezas) == depois_da_abertura + 1  # só o segundo menu limpa a tela
+
+    def test_sobre_tem_o_texto_institucional_completo(self, monkeypatch):
+        ui, _, _ = _ui_largura(monkeypatch, 80)
+
+        ui.mostrar_sobre("v0.01")
+
+        texto = ui.console.file.getvalue()
+        for trecho in ["Desenvolvido pela equipe da", "Fábrica de Farmácias da RD Saúde",
+                       "simplificar processos", "Desenvolvido por quem conhece a operação,",
+                       "para quem faz a operação acontecer.", "Desejamos a todos um excelente trabalho!"]:
+            assert trecho in texto
+
+    def test_versao_ausente(self, monkeypatch):
+        ui, _, _ = _ui_largura(monkeypatch, 80)
+
+        ui.mostrar_abertura(None)
+
+        texto = ui.console.file.getvalue()
+        assert "Plataforma de Automação" in texto and "Versão" not in texto

@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from rich.align import Align
 from rich.console import Console, Group, RenderableType
 from rich.markdown import Markdown
 from rich.panel import Panel
@@ -18,11 +19,13 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
+from core import identidade
 from core.plugin_loader import ErroPlugin
 from core.updater import ResultadoAtualizacao
 from core.versao import exibir
 
 COR_MENU = "cyan"
+COR_IDENTIDADE = "bright_cyan"
 COR_SAIDA_PLUGIN = "green"
 
 ESTILOS = {
@@ -57,6 +60,68 @@ class InterfaceRich:
         # Caixa de saída do plugin em andamento (título e conteúdo acumulado), ou None.
         self._saida_titulo: str | None = None
         self._saida_itens: list[RenderableType] = []
+        # Após a abertura, o primeiro menu aparece abaixo dela, sem limpar a tela.
+        self._manter_tela = False
+
+    # --- identidade visual -------------------------------------------------------------
+
+    def _logo(self) -> RenderableType:
+        # Moldura (2) + espaçamento interno (2): o logo só cabe com folga de 4 colunas.
+        if self.console.width >= identidade.LARGURA_LOGO + 4:
+            return Align.center(Text(identidade.LOGO, style=f"bold {COR_IDENTIDADE}", no_wrap=True))
+        return Align.center(Text("F A B R I C A   C L I", style=f"bold {COR_IDENTIDADE}"))
+
+    @staticmethod
+    def _linha_versao(versao: str | None) -> str:
+        return f"{identidade.DESCRICAO} | Versão {versao}" if versao else identidade.DESCRICAO
+
+    @staticmethod
+    def _centro(texto: str, estilo: str = "white") -> RenderableType:
+        return Align.center(Text(texto, style=estilo))
+
+    def _painel_identidade(self, conteudo: list[RenderableType], padding=(0, 1)) -> Panel:
+        return Panel(Group(*conteudo), title=f"[bold {COR_IDENTIDADE}]FABRICACLI[/]",
+                     border_style=COR_IDENTIDADE, padding=padding)
+
+    def mostrar_abertura(self, versao: str | None) -> None:
+        if self.limpar_tela:
+            self.console.clear()
+        self.console.print(self._painel_identidade([
+            self._logo(),
+            Text(""),
+            self._centro(identidade.NOME_COMPLETO, "bold white"),
+            self._centro(self._linha_versao(versao), "dim"),
+            Text(""),
+            self._centro(identidade.ORGANIZACAO_CURTA, "bold white"),
+            self._centro(identidade.ASSINATURA, "bold green"),
+        ]))
+        self._manter_tela = True
+
+    def mostrar_sobre(self, versao: str | None) -> None:
+        if self.limpar_tela:
+            self.console.clear()
+        self.console.print(self._painel_identidade([
+            self._logo(),
+            Text(""),
+            self._centro(identidade.NOME_COMPLETO, "bold white"),
+            self._centro(self._linha_versao(versao), "dim"),
+            Text(""),
+            self._centro("Desenvolvido pela equipe da"),
+            self._centro(identidade.ORGANIZACAO, "bold white"),
+            Text(""),
+            *[self._centro(linha) for linha in identidade.PROPOSITO],
+            Text(""),
+            self._centro(identidade.ASSINATURA, "bold green"),
+            Text(""),
+            *[self._centro(linha, f"bold {COR_IDENTIDADE}") for linha in identidade.LEMA],
+            Text(""),
+            self._centro(identidade.MENSAGEM_FINAL, "italic dim"),
+        ], padding=(1, 1)))
+
+    @contextmanager
+    def aguardando(self, texto: str) -> Iterator[None]:
+        with self.console.status(f"[dim]{texto}[/]", spinner="dots"):
+            yield
 
     # --- caixa de saída do plugin ----------------------------------------------------
 
@@ -104,8 +169,9 @@ class InterfaceRich:
     def escolher(self, titulo: str, opcoes: list[tuple[str, str]],
                  cabecalho: list[str] | None = None) -> str:
         self._descarregar_saida()
-        if self.limpar_tela:
+        if self.limpar_tela and not self._manter_tela:
             self.console.clear()
+        self._manter_tela = False
 
         tabela = Table.grid(padding=(0, 2))
         for chave, rotulo in opcoes:

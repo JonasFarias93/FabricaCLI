@@ -33,6 +33,9 @@ class InterfaceFalsa:
         self.diagnosticos = []
         self.textos_exibidos = []
         self.caixas = []
+        self.aberturas = []
+        self.sobres = []
+        self.esperas = []
         self.perguntas_dados: list[Path] = []
         self.confirmacoes: list[str] = []
 
@@ -72,6 +75,17 @@ class InterfaceFalsa:
 
     def mostrar_texto(self, texto, titulo=None):
         self.textos_exibidos.append((titulo, texto))
+
+    def mostrar_abertura(self, versao):
+        self.aberturas.append(versao)
+
+    def mostrar_sobre(self, versao):
+        self.sobres.append(versao)
+
+    def aguardando(self, texto):
+        from contextlib import nullcontext
+        self.esperas.append(texto)
+        return nullcontext()
 
     def saida_plugin(self, titulo):
         from contextlib import contextmanager
@@ -312,7 +326,8 @@ class TestMenuPrincipal:
         Hub(raiz, ui, UpdaterFalso()).executar()
 
         assert ui.rotulos(0) == [
-            "Alfa — Descrição Alfa", "Bravo — Descrição Bravo", "Atualizar Sistema", "Diagnóstico", "Sair",
+            "Alfa — Descrição Alfa", "Bravo — Descrição Bravo", "Atualizar Sistema", "Diagnóstico",
+            "Sobre o FabricaCLI", "Sair",
         ]
 
     def test_avisa_atualizacao_disponivel(self, raiz, ja_configurado):
@@ -623,3 +638,31 @@ class TestDiagnosticoELog:
         [entrada] = _log(raiz)
         assert entrada["evento"] == "falha_atualizacao"
         assert "sem rede" in entrada["erro"]
+
+
+# --- identidade visual -------------------------------------------------------------------
+
+class TestIdentidade:
+
+    def test_abertura_antes_de_tudo_com_a_versao(self, raiz, ja_configurado):
+        (raiz / "VERSION").write_text("v0.02\n")
+        ui = InterfaceFalsa("S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        assert ui.aberturas == ["v0.02"]
+        assert ui.esperas == ["Verificando atualizações…"]
+
+    def test_abertura_tambem_na_primeira_execucao(self, raiz):
+        ui = InterfaceFalsa("", "S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        assert len(ui.aberturas) == 1 and len(ui.perguntas_dados) == 1
+
+    def test_sobre(self, raiz, ja_configurado):
+        ui = InterfaceFalsa("?", "S")
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        assert ui.sobres == ["v0.01"]

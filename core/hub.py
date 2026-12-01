@@ -47,6 +47,7 @@ ARQUIVO_LOG_ATUALIZACOES = Path("logs") / "atualizacoes.log"
 
 OPCAO_ATUALIZAR = "A"
 OPCAO_DIAGNOSTICO = "D"
+OPCAO_SOBRE = "?"
 OPCAO_ERROS = "E"
 OPCAO_SAIR = "S"
 OPCAO_MANUAL = "M"
@@ -71,6 +72,7 @@ class Hub:
 
     def executar(self) -> int:
         """Ponto de entrada. Retorna o código de saída do processo."""
+        self.ui.mostrar_abertura(ler_versao(self.raiz))
         try:
             self.inicializar()
         except ConfigError as erro:
@@ -100,7 +102,8 @@ class Hub:
             )
 
         self.carga = self.loader.carregar()
-        self.status = self.updater.verificar()
+        with self.ui.aguardando("Verificando atualizações…"):
+            self.status = self.updater.verificar()
         self.info = self.updater.descrever()
 
     def _config_atualizacao(self, chave: str, padrao: str) -> str:
@@ -179,6 +182,7 @@ class Hub:
         if self.carga.erros:
             opcoes.append((OPCAO_ERROS, f"Plugins com erro ({len(self.carga.erros)})"))
         opcoes.append((OPCAO_DIAGNOSTICO, "Diagnóstico"))
+        opcoes.append((OPCAO_SOBRE, "Sobre o FabricaCLI"))
         opcoes.append((OPCAO_SAIR, "Sair"))
 
         escolha = self.ui.escolher(f"FabricaCLI {exibir(self.versao)}", opcoes,
@@ -190,6 +194,10 @@ class Hub:
             return self.atualizar_sistema()
         if escolha == OPCAO_ERROS:
             self.ui.mostrar_erros_plugins(self.carga.erros)
+            self.ui.pausar()
+            return True
+        if escolha == OPCAO_SOBRE:
+            self.ui.mostrar_sobre(self.versao)
             self.ui.pausar()
             return True
         if escolha == OPCAO_DIAGNOSTICO:
