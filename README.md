@@ -1,5 +1,7 @@
 # FabricaCLI
 
+[![Verificação](https://github.com/JonasFarias93/FabricaCLI/actions/workflows/verificacao.yml/badge.svg)](https://github.com/JonasFarias93/FabricaCLI/actions/workflows/verificacao.yml)
+
 > Plataforma modular para automação de tarefas técnicas, baseada em plugins, com atualização integrada e foco em simplicidade operacional.
 Desenvolvido pela **Equipe de Configuração da Fábrica de Farmácias (RD)**.
 
@@ -61,12 +63,24 @@ conda activate fabricacli
 python main.py
 python -m pytest                       # testes
 python scripts/montar_pacote.py        # gera os pacotes Windows e Linux em dist/
-python scripts/publicar_versao.py v0.02 # esteira de produção (na main; ver ADR-0004)
+python scripts/verificar_versao.py     # versão alinhada com as tags? (o GitHub também verifica)
 ```
 
 > **Clone de desenvolvimento na `dev`:** o `config.json` atualiza da `main`. Para usar o `[A] Atualizar Sistema` no clone, crie um `config.local.json` com `{"atualizacao": {"branch": "dev"}}`. Sem isso, o updater bloqueia a atualização, para não trocar o conteúdo da sua `dev` pelo da `main`.
 
 Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`.
+
+### Publicar uma versão (esteira de produção — ADR-0004)
+
+Durante o desenvolvimento, registre cada mudança em `## [Não lançado]` no `CHANGELOG.md`. Depois da validação em instalação independente:
+
+```bash
+git switch main && git pull && git merge --ff-only dev
+python scripts/publicar_versao.py v0.02 --publicar   # testes, CHANGELOG, VERSION, tag e envio
+git switch dev && git merge main && git push origin dev
+```
+
+Não envie a `main` com `git push` antes do script: ele envia a branch e a tag juntas. A verificação automática do GitHub acusa qualquer código na `main` que não tenha passado pela esteira.
 
 ---
 
@@ -78,6 +92,7 @@ Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (ent
 | docs/roadmap.md | Evolução planejada do projeto |
 | docs/adr/ | Registro das decisões arquiteturais |
 | VERSION | Versão oficial do FabricaCLI (ADR-0004) |
+| .github/workflows/verificacao.yml | Verificação automática no GitHub: testes e alinhamento versão × tags |
 | plugins/README.md | Como criar um plugin |
 | docs/distribuicao.md | Instalação e geração do pacote portátil |
 | docs/validacao-atualizacao.md | Roteiro de validação do sistema de atualização |

@@ -4,10 +4,11 @@ Esteira de produção do FabricaCLI (ADR-0004): publica uma nova versão.
 Executa, nesta ordem, os passos 2 a 7 da regra de versionamento:
 
     2. testes automatizados (pytest)           — se falharem, nada é alterado
-    3. confere a seção da versão no CHANGELOG.md (e grava a data)
+    3. CHANGELOG.md: usa a seção da versão ou transforma o '[Não lançado]' nela,
+       e grava a data
     4-5. define e grava a versão no arquivo VERSION
     6. cria a tag Git anotada (ex.: v0.02)
-    7. publica commit e tag no repositório      — só com --publicar
+    7. publica commit e tag no repositório      — só com --publicar (num único envio)
 
 O passo 8 (validar a atualização numa instalação independente) continua manual:
 siga docs/validacao-atualizacao.md.
@@ -76,14 +77,41 @@ def tag_existe(raiz: Path, tag: str, remoto: str) -> str | None:
     return "remoto" if proc.stdout.strip() else None
 
 
-def datar_changelog(changelog: Path, versao: str, hoje: date) -> None:
-    """Exige a seção '## [vX.YY]' e grava a data de publicação nela."""
-    texto = changelog.read_text(encoding="utf-8")
-    padrao = re.compile(rf"^## \[{re.escape(versao)}\].*$", re.MULTILINE)
-    if not padrao.search(texto):
+NAO_LANCADO = "## [Não lançado]"
+_SECAO = re.compile(r"^## \[", re.MULTILINE)
+
+
+def conteudo_nao_lancado(texto: str) -> str | None:
+    """Conteúdo da seção '## [Não lançado]' (sem o título), ou None se ela não existir."""
+    inicio = texto.find(NAO_LANCADO)
+    if inicio < 0:
+        return None
+    corpo_inicio = inicio + len(NAO_LANCADO)
+    proxima = _SECAO.search(texto, corpo_inicio)
+    return texto[corpo_inicio:proxima.start() if proxima else len(texto)]
+
+
+def preparar_changelog(texto: str, versao: str) -> str:
+    """
+    Garante a seção da versão. Se ela não existe, as mudanças acumuladas em
+    '## [Não lançado]' viram '## [vX.YY]' e um '## [Não lançado]' vazio é recriado
+    acima. Sem nenhuma das duas (ou com o 'Não lançado' vazio), a publicação é recusada.
+    """
+    if re.search(rf"^## \[{re.escape(versao)}\]", texto, re.MULTILINE):
+        return texto
+    conteudo = conteudo_nao_lancado(texto)
+    if conteudo is None or not conteudo.strip():
         raise PublicacaoError(
-            f"O CHANGELOG.md não tem a seção '## [{versao}]'. Registre as mudanças da versão antes de publicar."
+            f"Nada a publicar: o CHANGELOG.md não tem a seção '## [{versao}]' e o "
+            f"'{NAO_LANCADO}' está vazio ou não existe. Registre as mudanças antes de publicar."
         )
+    return texto.replace(NAO_LANCADO, f"{NAO_LANCADO}\n\n## [{versao}] - Em validação", 1)
+
+
+def datar_changelog(changelog: Path, versao: str, hoje: date) -> None:
+    """Prepara a seção da versão (ver preparar_changelog) e grava a data de publicação nela."""
+    texto = preparar_changelog(changelog.read_text(encoding="utf-8"), versao)
+    padrao = re.compile(rf"^## \[{re.escape(versao)}\].*$", re.MULTILINE)
     changelog.write_text(padrao.sub(f"## [{versao}] - {hoje.isoformat()}", texto, count=1), encoding="utf-8")
 
 
@@ -130,11 +158,7 @@ def publicar(
     changelog = raiz / "CHANGELOG.md"
     if not changelog.is_file():
         raise PublicacaoError("CHANGELOG.md não encontrado.")
-    texto_changelog = changelog.read_text(encoding="utf-8")
-    if f"## [{versao}]" not in texto_changelog:
-        raise PublicacaoError(
-            f"O CHANGELOG.md não tem a seção '## [{versao}]'. Registre as mudanças da versão antes de publicar."
-        )
+    preparar_changelog(changelog.read_text(encoding="utf-8"), versao)  # valida antes dos testes
 
     # --- 2. testes ------------------------------------------------------------------
     log("Executando os testes automatizados...")
@@ -155,10 +179,11 @@ def publicar(
     # --- 7. publicação -------------------------------------------------------------------
     if not enviar:
         log("Nada foi enviado ao repositório. Para publicar:")
-        log(f"  git push {remoto} {branch} && git push {remoto} {versao}")
+        log(f"  git push --atomic {remoto} {branch} {versao}")
     else:
-        git(raiz, "push", "-q", remoto, branch)
-        git(raiz, "push", "-q", remoto, versao)
+        # Branch e tag num único envio: a verificação automática da main (que exige a tag
+        # no commit atual) nunca encontra a branch publicada sem a tag.
+        git(raiz, "push", "-q", "--atomic", remoto, branch, versao)
         log(f"Publicado: branch {branch} e tag {versao} em '{remoto}'.")
 
     if branch == BRANCH_PRODUCAO:

@@ -75,6 +75,24 @@ class TestPublicacao:
         assert git(projeto, "cat-file", "-t", "v0.02") == "tag"  # anotada
         assert git(projeto, "ls-remote", "--tags", "origin", "v0.02") == ""  # nada enviado
 
+    def test_publicacao_deixa_a_main_alinhada_para_a_verificacao(self, projeto, tmp_path):
+        from scripts import verificar_versao as vv
+        publicar(projeto, enviar=True)
+        clone = tmp_path / "clone_ci"
+        subprocess.run(["git", "clone", "-q", git(projeto, "remote", "get-url", "origin"), str(clone)], check=True)
+
+        assert vv.verificar(clone, producao=True) == []  # o que a verificação do GitHub veria
+
+    def test_envio_e_atomico(self, projeto, monkeypatch):
+        comandos = []
+        original = pv.git
+        monkeypatch.setattr(pv, "git", lambda raiz, *a: comandos.append(a) or original(raiz, *a))
+
+        publicar(projeto, enviar=True)
+
+        envios = [c for c in comandos if c[0] == "push"]
+        assert envios == [("push", "-q", "--atomic", "origin", "main", "v0.02")]
+
     def test_lembra_de_trazer_a_versao_para_a_dev(self, projeto, capsys):
         publicar(projeto)
 
@@ -96,6 +114,34 @@ class TestPublicacao:
         assert git(projeto, "cat-file", "-t", "v0.01") == "tag"
 
 
+class TestNaoLancado:
+
+    def test_nao_lancado_vira_a_versao_e_um_novo_vazio_e_criado(self, projeto):
+        (projeto / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## [Não lançado]\n\n### Adicionado\n\n- Plugin coleta_mac.\n\n"
+            "## [v0.01] - 2026-11-30\n\n- Primeira versão.\n")
+        git(projeto, "commit", "-qam", "docs: changelog")
+
+        publicar(projeto, "v0.02")
+
+        texto = (projeto / "CHANGELOG.md").read_text()
+        assert texto.index("## [Não lançado]") < texto.index("## [v0.02] - 2026-12-01") < texto.index("## [v0.01]")
+        assert texto.index("Plugin coleta_mac") > texto.index("## [v0.02]")
+        assert pv.conteudo_nao_lancado(texto).strip() == ""  # novo, vazio
+
+    def test_nao_lancado_vazio_e_recusado(self, projeto):
+        (projeto / "CHANGELOG.md").write_text("# Changelog\n\n## [Não lançado]\n\n## [v0.01] - 2026-11-30\n")
+        git(projeto, "commit", "-qam", "docs: changelog")
+
+        with pytest.raises(pv.PublicacaoError, match="Nada a publicar"):
+            publicar(projeto, "v0.02")
+
+    def test_secao_explicita_tem_prioridade(self, projeto):
+        texto = pv.preparar_changelog(CHANGELOG, "v0.02")
+
+        assert texto == CHANGELOG  # já tem '## [v0.02]': nada muda
+
+
 class TestPreCondicoes:
 
     def _nada_mudou(self, projeto, commit_antes):
@@ -107,7 +153,7 @@ class TestPreCondicoes:
         ("0.02", "Versão inválida"),
         ("v0.00", "menor que a versão atual"),
         ("v0.01", "já existe"),
-        ("v0.03", "não tem a seção"),
+        ("v0.03", "Nada a publicar"),
     ])
     def test_recusa_versao_errada(self, projeto, versao, trecho):
         antes = git(projeto, "rev-parse", "HEAD")

@@ -45,14 +45,34 @@ Cada atualização, e cada falha de atualização, vira uma linha JSON em **`log
 |---|---|
 | 1. Implementar a alteração | desenvolvimento normal (branch `dev`) |
 | 2. Testes automatizados | `scripts/publicar_versao.py` roda o pytest; se falhar, nada muda |
-| 3. Atualizar o CHANGELOG | manual: seção `## [vX.YY] - Em validação`. O script exige a seção e grava a data |
+| 3. Atualizar o CHANGELOG | durante o desenvolvimento, registrar cada mudança em `## [Não lançado]`. Na publicação, o script transforma essa seção em `## [vX.YY] - data` e cria um `[Não lançado]` novo; se ela estiver vazia, recusa |
 | 4–5. Definir e registrar a versão | o script grava o `VERSION` |
 | 6. Criar a tag | o script cria a tag anotada |
-| 7. Publicar | `--publicar` envia branch e tag. Sem a opção, só prepara localmente |
+| 7. Publicar | `--publicar` envia branch e tag **juntas** (`git push --atomic`). Sem a opção, só prepara localmente |
 | 8. Validar numa instalação independente | manual: `docs/validacao-atualizacao.md` |
 | depois de publicar | trazer o commit da versão para a `dev`: `git switch dev && git merge main && git push origin dev`. O script lembra |
 
 Por padrão, o script só publica a partir da `main` (produção) e exige a árvore limpa.
+
+**Sequência completa de uma publicação** (exemplo: v0.02). A `main` só é enviada pelo próprio script, junto com a tag:
+
+```bash
+git switch main && git pull && git merge --ff-only dev
+python scripts/publicar_versao.py v0.02 --publicar
+git switch dev && git merge main && git push origin dev
+```
+
+### 6. Verificação automática (GitHub Actions)
+
+Para que a versão nunca fique desalinhada com a realidade, o GitHub verifica cada envio (`.github/workflows/verificacao.yml`):
+
+| Onde | Verificação | Falha quando |
+|---|---|---|
+| `main` e `dev` | testes (`pytest`) | algum teste falha |
+| `main` e `dev` | `VERSION` válido, tag existente, seção no CHANGELOG | a versão em uso nunca foi publicada pela esteira |
+| só `main` | tag da versão = commit atual, CHANGELOG com data, nenhuma tag maior | código entrou na `main` sem passar pela esteira (ex.: `git push origin main` depois de um merge, sem publicar a versão) |
+
+O mesmo verificador roda à mão: `python scripts/verificar_versao.py` (ou `--producao`, com as regras da `main`). O resultado aparece na aba **Actions** do GitHub e no selo do README.
 
 ## Consequências
 

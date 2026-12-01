@@ -1,0 +1,45 @@
+# Verificação automática (ADR-0004): testes + alinhamento entre VERSION e tags.
+# Roda a cada envio para a main ou a dev e em pull requests.
+name: Verificação
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  testes:
+    name: Testes (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # histórico e tags, usados por alguns testes
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Dependências do núcleo, dos plugins e dos testes
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+          for req in plugins/*/requirements.txt; do python -m pip install -r "$req"; done
+      - name: Testes
+        run: python -m pytest -q
+
+  versao:
+    name: Versão alinhada com as tags
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # todas as tags
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Regras da main (produção)
+        if: github.ref == 'refs/heads/main'
+        run: python scripts/verificar_versao.py --producao
+      - name: Regras gerais
+        if: github.ref != 'refs/heads/main'
+        run: python scripts/verificar_versao.py
