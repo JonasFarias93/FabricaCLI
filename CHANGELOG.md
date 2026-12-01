@@ -10,6 +10,8 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ## [Não lançado]
 
+## [v0.02] - 2026-11-30
+
 ### Adicionado
 
 - **Verificação automática no GitHub** (`.github/workflows/verificacao.yml`): a cada envio para a `main` ou a `dev`, roda os testes e o `scripts/verificar_versao.py`. Na `main`, falha se a tag da versão não apontar para o commit atual, ou seja, se algo entrou sem passar pela esteira. Na `dev`, falha se a versão em uso não tiver tag.
