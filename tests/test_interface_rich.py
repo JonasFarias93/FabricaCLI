@@ -237,16 +237,36 @@ class TestIdentidadeVisual:
 
         assert len(limpezas) == depois_da_abertura + 1  # só o segundo menu limpa a tela
 
-    def test_sobre_tem_o_texto_institucional_completo(self, monkeypatch):
-        ui, _, _ = _ui_largura(monkeypatch, 80)
+    def test_sobre_tem_o_texto_completo(self, monkeypatch):
+        ui, _, entradas = _ui_largura(monkeypatch, 80)
+        ui.console.height = 200  # tela grande: uma página só
+        ui.mostrar_sobre("v0.01")
+
+        texto = " ".join(ui.console.file.getvalue().split())  # ignora quebras de linha
+        for trecho in ["Tecnologia a serviço da operação.", "Sobre o projeto", "Como funciona",
+                       "Nosso propósito", "Reconhecimento", "Desenvolvimento",
+                       "núcleo central (Core)", "Desenvolvedor: Jonas Farias Gregorio Filho",
+                       "github.com/JonasFarias93/FabricaCLI", "linkedin.com/in/jonas-farias",
+                       "TECNOLOGIA A SERVIÇO DA OPERAÇÃO", "para quem faz a operação acontecer.",
+                       "Desejamos a todos um excelente trabalho!"]:
+            assert trecho in texto, trecho
+        assert "página" not in texto
+
+    def test_sobre_pagina_em_tela_de_pdv_sem_cortar(self, monkeypatch):
+        ui, limpezas, entradas = _ui_largura(monkeypatch, 80)
+        ui.console.height = 24
+        entradas += [""] * 10
 
         ui.mostrar_sobre("v0.01")
 
-        texto = ui.console.file.getvalue()
-        for trecho in ["Desenvolvido pela equipe da", "Fábrica de Farmácias da RD Saúde",
-                       "simplificar processos", "Desenvolvido por quem conhece a operação,",
-                       "para quem faz a operação acontecer.", "Desejamos a todos um excelente trabalho!"]:
-            assert trecho in texto
+        paginas = ui.console.file.getvalue().split("╭")[1:]
+        total = len(paginas)
+        assert total >= 2
+        for numero, pagina in enumerate(paginas, 1):
+            assert f"página {numero} de {total}" in pagina
+            assert len(pagina.splitlines()) <= 23  # cabe na tela com o "Pressione Enter"
+        assert len(entradas) == 10 - (total - 1)  # Enter entre as páginas
+        assert "Desejamos a todos" in paginas[-1]
 
     def test_versao_ausente(self, monkeypatch):
         ui, _, _ = _ui_largura(monkeypatch, 80)

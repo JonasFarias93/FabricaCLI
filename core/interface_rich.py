@@ -97,26 +97,64 @@ class InterfaceRich:
         ]))
         self._manter_tela = True
 
-    def mostrar_sobre(self, versao: str | None) -> None:
-        if self.limpar_tela:
-            self.console.clear()
-        self.console.print(self._painel_identidade([
+    def _blocos_sobre(self, versao: str | None) -> list[RenderableType]:
+        """Blocos da tela "Sobre"; a paginação nunca corta um bloco no meio."""
+        def secao(titulo: str, paragrafos: tuple[str, ...]) -> RenderableType:
+            partes: list[RenderableType] = [Text(titulo, style=f"bold {COR_IDENTIDADE}")]
+            for paragrafo in paragrafos:
+                partes += [Text(paragrafo), Text("")]
+            return Group(*partes)
+
+        desenvolvimento = Group(
+            Text("Desenvolvimento", style=f"bold {COR_IDENTIDADE}"),
+            Text.assemble(("Desenvolvedor: ", "bold"), identidade.DESENVOLVEDOR),
+            Text.assemble(("GitHub:   ", "bold"), (identidade.GITHUB[0], f"link {identidade.GITHUB[1]}")),
+            Text.assemble(("LinkedIn: ", "bold"), (identidade.LINKEDIN[0], f"link {identidade.LINKEDIN[1]}")),
+            Text(""),
+        )
+        cabecalho = Group(
             self._logo(),
             Text(""),
             self._centro(identidade.NOME_COMPLETO, "bold white"),
+            self._centro(identidade.SUBTITULO, "italic"),
             self._centro(self._linha_versao(versao), "dim"),
             Text(""),
-            self._centro("Desenvolvido pela equipe da"),
-            self._centro(identidade.ORGANIZACAO, "bold white"),
-            Text(""),
-            *[self._centro(linha) for linha in identidade.PROPOSITO],
-            Text(""),
+        )
+        encerramento = Group(
             self._centro(identidade.ASSINATURA, "bold green"),
-            Text(""),
             *[self._centro(linha, f"bold {COR_IDENTIDADE}") for linha in identidade.LEMA],
             Text(""),
             self._centro(identidade.MENSAGEM_FINAL, "italic dim"),
-        ], padding=(1, 1)))
+        )
+        return [cabecalho, *(secao(t, p) for t, p in identidade.SOBRE), desenvolvimento, encerramento]
+
+    def _paginar(self, blocos: list[RenderableType], altura_maxima: int) -> list[list[RenderableType]]:
+        largura = max(20, self.console.width - 4)  # moldura + espaçamento interno
+        opcoes = self.console.options.update(width=largura)
+        paginas: list[list[RenderableType]] = [[]]
+        usado = 0
+        for bloco in blocos:
+            altura = len(self.console.render_lines(bloco, opcoes, pad=False))
+            if paginas[-1] and usado + altura > altura_maxima:
+                paginas.append([])
+                usado = 0
+            paginas[-1].append(bloco)
+            usado += altura
+        return paginas
+
+    def mostrar_sobre(self, versao: str | None) -> None:
+        # Moldura (2 linhas) + linha do "Pressione Enter" + folga.
+        paginas = self._paginar(self._blocos_sobre(versao), max(10, self.console.height - 4))
+        for numero, pagina in enumerate(paginas, 1):
+            if self.limpar_tela:
+                self.console.clear()
+            titulo = "Sobre o FabricaCLI"
+            if len(paginas) > 1:
+                titulo += f" — página {numero} de {len(paginas)}"
+            self.console.print(Panel(Group(*pagina), title=f"[bold {COR_IDENTIDADE}]{titulo}[/]",
+                                     border_style=COR_IDENTIDADE, padding=(0, 1)))
+            if numero < len(paginas):
+                self._ler("[dim]Pressione Enter para a próxima página...[/]")
 
     @contextmanager
     def aguardando(self, texto: str) -> Iterator[None]:
