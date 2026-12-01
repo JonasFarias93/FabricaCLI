@@ -48,6 +48,16 @@ A instalação é feita **uma vez por máquina**. Depois disso, a própria insta
 
 Se aparecer "o pendrive provavelmente foi montado com 'noexec'", o inicializador mostra o comando para montar de novo permitindo execução.
 
+### "Python embutido não encontrado"
+
+Cada pacote traz o Python de **um** sistema, mas os dois inicializadores (`.bat` e `.sh`) vão em todos. O inicializador diz qual é o caso:
+
+| Mensagem | O que fazer |
+|---|---|
+| "pacote para WINDOWS" (no Linux) ou "pacote para LINUX" (no Windows) | Use o pacote do sistema certo: `-linux.tar.gz` no Linux e `-windows.zip` no Windows |
+| "clone do repositório" | Para desenvolver: `conda activate fabricacli && python main.py`. Para instalar: use o pacote |
+| "pasta python incompleta" | Extraia o pacote de novo. No Windows, confira se o antivírus removeu o `python.exe` |
+
 Nos dois sistemas: não precisa de administrador, e sem internet o programa abre normalmente, só avisando que não verificou atualizações. Se o inicializador disser "Python embutido não encontrado", a pasta não veio do pacote (por exemplo, é um clone do repositório).
 
 ## Gerar os pacotes (quem publica)

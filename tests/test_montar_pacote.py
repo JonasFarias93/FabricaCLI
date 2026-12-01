@@ -338,7 +338,8 @@ class TestArquivosDoProjeto:
         texto = bat.decode("ascii")
         assert '"%RAIZ%python\\python.exe" "%RAIZ%main.py"' in texto
         assert "exit /b 1" in texto  # para com mensagem se python\ não existir
-        linhas_execucao = [l for l in texto.splitlines() if "main.py" in l]
+        linhas_execucao = [l for l in texto.splitlines()
+                           if "main.py" in l and not l.strip().lower().startswith("echo")]  # mensagens não executam
         assert linhas_execucao == ['"%RAIZ%python\\python.exe" "%RAIZ%main.py" %*']
 
     def test_gitignore_ignora_python_git_e_dist_so_na_raiz(self):
@@ -511,6 +512,43 @@ class TestInicializadorLinux:
 
         assert proc.returncode == 1
         assert "Python embutido não encontrado" in proc.stderr
+
+    def test_pacote_windows_no_linux_explica_qual_pacote_usar(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        (raiz / "python").mkdir()
+        (raiz / "python" / "python.exe").write_text("MZ")
+
+        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True)
+
+        assert proc.returncode == 1
+        assert "pacote para WINDOWS" in proc.stderr and "linux.tar.gz" in proc.stderr
+
+    def test_clone_do_repositorio_orienta_desenvolvimento_ou_pacote(self, tmp_path):
+        raiz = tmp_path / "clone"
+        sh = copiar_inicializador(raiz)
+        (raiz / ".git").mkdir()
+
+        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True)
+
+        assert proc.returncode == 1
+        assert "clone do repositório" in proc.stderr and "conda activate fabricacli" in proc.stderr
+
+    def test_pasta_python_incompleta(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        (raiz / "python" / "bin").mkdir(parents=True)
+
+        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True)
+
+        assert proc.returncode == 1
+        assert "incompleta" in proc.stderr and "de novo" in proc.stderr
+
+    def test_bat_tambem_reconhece_pacote_linux_e_clone(self):
+        texto = (RAIZ_PROJETO / "FabricaCLI.bat").read_bytes().decode("ascii")
+        assert 'if exist "%RAIZ%python\\bin\\python3"' in texto and "pacote para LINUX" in texto
+        assert 'if exist "%RAIZ%.git\\"' in texto and "clone do repositorio" in texto
+        assert "antivirus" in texto
 
     def test_python_sem_permissao_de_execucao_orienta_sobre_noexec(self, tmp_path):
         raiz = tmp_path / "instalacao"

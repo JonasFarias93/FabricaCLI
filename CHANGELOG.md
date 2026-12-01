@@ -10,6 +10,10 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ## [Não lançado]
 
+### Alterado
+
+- Os inicializadores (`FabricaCLI.sh` e `FabricaCLI.bat`) explicam o motivo de "Python embutido não encontrado": pacote do outro sistema (ex.: pacote Windows rodado no Linux), clone do repositório ou pasta `python` incompleta (inclusive `python.exe` removido pelo antivírus).
+
 ### Corrigido
 
 - A verificação automática da `main` falhou na publicação da v0.02 por causa de um teste (`test_main.py`) que fixava o texto "FabricaCLI v0.01". O teste agora lê a versão do `VERSION`. O FabricaCLI v0.02 em si estava correto.
