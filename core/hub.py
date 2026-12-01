@@ -186,7 +186,8 @@ class Hub:
         opcoes.append((OPCAO_SAIR, "Sair"))
 
         escolha = self.ui.escolher(f"FabricaCLI {exibir(self.versao)}", opcoes,
-                                   self._cabecalho_principal())
+                                   self._cabecalho_principal(),
+                                   com_identidade=True, versao=self.versao)
 
         if escolha == OPCAO_SAIR:
             return False

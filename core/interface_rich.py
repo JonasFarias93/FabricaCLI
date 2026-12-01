@@ -60,8 +60,6 @@ class InterfaceRich:
         # Caixa de saída do plugin em andamento (título e conteúdo acumulado), ou None.
         self._saida_titulo: str | None = None
         self._saida_itens: list[RenderableType] = []
-        # Após a abertura, o primeiro menu aparece abaixo dela, sem limpar a tela.
-        self._manter_tela = False
 
     # --- identidade visual -------------------------------------------------------------
 
@@ -83,10 +81,8 @@ class InterfaceRich:
         return Panel(Group(*conteudo), title=f"[bold {COR_IDENTIDADE}]FABRICACLI[/]",
                      border_style=COR_IDENTIDADE, padding=padding)
 
-    def mostrar_abertura(self, versao: str | None) -> None:
-        if self.limpar_tela:
-            self.console.clear()
-        self.console.print(self._painel_identidade([
+    def _painel_abertura(self, versao: str | None) -> Panel:
+        return self._painel_identidade([
             self._logo(),
             Text(""),
             self._centro(identidade.NOME_COMPLETO, "bold white"),
@@ -94,8 +90,29 @@ class InterfaceRich:
             Text(""),
             self._centro(identidade.ORGANIZACAO_CURTA, "bold white"),
             self._centro(identidade.ASSINATURA, "bold green"),
-        ]))
-        self._manter_tela = True
+        ])
+
+    def _painel_identidade_compacta(self, versao: str | None) -> Panel:
+        return self._painel_identidade([
+            Align.center(Text("F A B R I C A   C L I", style=f"bold {COR_IDENTIDADE}")),
+            self._centro(identidade.NOME_COMPLETO + (f" | {versao}" if versao else ""), "dim"),
+        ])
+
+    def _altura(self, renderizavel: RenderableType) -> int:
+        return len(self.console.render_lines(renderizavel, self.console.options, pad=False))
+
+    def _identidade_que_cabe(self, versao: str | None, altura_menu: int) -> Panel | None:
+        """Logo completo se couber com o menu; senão a faixa compacta; senão nada."""
+        disponivel = self.console.height - 1  # linha do "Escolha:"
+        for painel in (self._painel_abertura(versao), self._painel_identidade_compacta(versao)):
+            if self._altura(painel) + altura_menu <= disponivel:
+                return painel
+        return None
+
+    def mostrar_abertura(self, versao: str | None) -> None:
+        if self.limpar_tela:
+            self.console.clear()
+        self.console.print(self._painel_abertura(versao))
 
     def _blocos_sobre(self, versao: str | None) -> list[RenderableType]:
         """Blocos da tela "Sobre"; a paginação nunca corta um bloco no meio."""
@@ -205,11 +222,11 @@ class InterfaceRich:
         return self._ler(f"Caminho da pasta de dados [dim](Enter = {padrao})[/]: ")
 
     def escolher(self, titulo: str, opcoes: list[tuple[str, str]],
-                 cabecalho: list[str] | None = None) -> str:
+                 cabecalho: list[str] | None = None, *,
+                 com_identidade: bool = False, versao: str | None = None) -> str:
         self._descarregar_saida()
-        if self.limpar_tela and not self._manter_tela:
+        if self.limpar_tela:
             self.console.clear()
-        self._manter_tela = False
 
         tabela = Table.grid(padding=(0, 2))
         for chave, rotulo in opcoes:
@@ -221,7 +238,12 @@ class InterfaceRich:
         if cabecalho:
             conteudo.add_row("")
         conteudo.add_row(tabela)
-        self.console.print(Panel(conteudo, title=f"[bold]{titulo}[/]", border_style=COR_MENU))
+        menu = Panel(conteudo, title=f"[bold]{titulo}[/]", border_style=COR_MENU)
+        if com_identidade:
+            painel = self._identidade_que_cabe(versao, self._altura(menu))
+            if painel is not None:
+                self.console.print(painel)
+        self.console.print(menu)
 
         validas = {chave.upper(): chave for chave, _ in opcoes}
         while True:

@@ -226,16 +226,62 @@ class TestIdentidadeVisual:
         assert "F A B R I C A   C L I" in texto and "███" not in texto
         assert all(len(l) <= 60 for l in texto.splitlines())
 
-    def test_primeiro_menu_aparece_abaixo_da_abertura(self, monkeypatch):
+    @staticmethod
+    def _menu(ui, plugins, altura, com_identidade=True):
+        ui.console.height = altura
+        ui.console.file.truncate(0)
+        ui.console.file.seek(0)
+        opcoes = [(str(i), f"Plugin {i}") for i in range(1, plugins + 1)] + [("S", "Sair")]
+        ui.escolher("FabricaCLI v0.01", opcoes, com_identidade=com_identidade, versao="v0.01")
+        return ui.console.file.getvalue()
+
+    def test_menu_principal_com_logo_quando_cabe(self, monkeypatch):
+        ui, _, entradas = _ui_largura(monkeypatch, 80)
+        entradas.append("S")
+
+        texto = self._menu(ui, plugins=2, altura=24)
+
+        assert "██████╗" in texto and "TECNOLOGIA A SERVIÇO DA OPERAÇÃO" in texto
+        assert texto.index("██████╗") < texto.index("Plugin 1")
+        assert len(texto.splitlines()) <= 23
+
+    def test_muitos_plugins_usam_a_faixa_compacta(self, monkeypatch):
+        ui, _, entradas = _ui_largura(monkeypatch, 80)
+        entradas.append("S")
+
+        texto = self._menu(ui, plugins=8, altura=24)
+
+        assert "██████╗" not in texto
+        assert "F A B R I C A   C L I" in texto and "CENTRAL DE FERRAMENTAS OPERACIONAIS | v0.01" in texto
+        assert len(texto.splitlines()) <= 23
+
+    def test_tela_minima_mostra_so_o_menu(self, monkeypatch):
+        ui, _, entradas = _ui_largura(monkeypatch, 80)
+        entradas.append("S")
+
+        texto = self._menu(ui, plugins=18, altura=24)  # menu de 21 linhas: nem a faixa cabe
+
+        assert "FABRICACLI" not in texto.split("FabricaCLI v0.01")[0]
+        assert "Plugin 18" in texto
+
+    def test_menus_de_plugin_sem_identidade(self, monkeypatch):
+        ui, _, entradas = _ui_largura(monkeypatch, 80)
+        entradas.append("S")
+
+        texto = self._menu(ui, plugins=1, altura=40, com_identidade=False)
+
+        assert "███" not in texto and "F A B R I C A" not in texto
+
+    def test_toda_volta_ao_menu_mostra_a_identidade(self, monkeypatch):
         ui, limpezas, entradas = _ui_largura(monkeypatch, 80)
         entradas += ["S", "S"]
+        ui.console.height = 30
 
-        ui.mostrar_abertura("v0.01")
-        depois_da_abertura = len(limpezas)
-        ui.escolher("FabricaCLI v0.01", [("S", "Sair")])
-        ui.escolher("FabricaCLI v0.01", [("S", "Sair")])
+        ui.escolher("M", [("S", "Sair")], com_identidade=True, versao="v0.01")
+        ui.escolher("M", [("S", "Sair")], com_identidade=True, versao="v0.01")
 
-        assert len(limpezas) == depois_da_abertura + 1  # só o segundo menu limpa a tela
+        assert ui.console.file.getvalue().count("TECNOLOGIA A SERVIÇO DA OPERAÇÃO") == 2
+        assert len(limpezas) == 2
 
     def test_sobre_tem_o_texto_completo(self, monkeypatch):
         ui, _, entradas = _ui_largura(monkeypatch, 80)

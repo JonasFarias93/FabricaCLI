@@ -34,6 +34,7 @@ class InterfaceFalsa:
         self.textos_exibidos = []
         self.caixas = []
         self.aberturas = []
+        self.identidade_nos_menus = []
         self.sobres = []
         self.esperas = []
         self.perguntas_dados: list[Path] = []
@@ -48,8 +49,9 @@ class InterfaceFalsa:
         self.perguntas_dados.append(padrao)
         return self._proxima("caminho de dados")
 
-    def escolher(self, titulo, opcoes, cabecalho=None):
+    def escolher(self, titulo, opcoes, cabecalho=None, *, com_identidade=False, versao=None):
         self.menus.append((titulo, opcoes, cabecalho or []))
+        self.identidade_nos_menus.append(com_identidade)
         escolha = self._proxima(f"menu '{titulo}'")
         assert escolha in [c for c, _ in opcoes], f"'{escolha}' não está no menu '{titulo}': {opcoes}"
         return escolha
@@ -659,6 +661,16 @@ class TestIdentidade:
         Hub(raiz, ui, UpdaterFalso()).executar()
 
         assert len(ui.aberturas) == 1 and len(ui.perguntas_dados) == 1
+
+    def test_identidade_sempre_no_menu_principal_e_nunca_nos_plugins(self, raiz, ja_configurado, plugin):
+        plugin("p", "P")
+        ui = InterfaceFalsa("1", "V", "D", "S")  # entra no plugin, volta, diagnóstico, sai
+
+        Hub(raiz, ui, UpdaterFalso()).executar()
+
+        titulos = [m[0] for m in ui.menus]
+        assert titulos == ["FabricaCLI v0.01", "P", "FabricaCLI v0.01", "FabricaCLI v0.01"]
+        assert ui.identidade_nos_menus == [True, False, True, True]
 
     def test_sobre(self, raiz, ja_configurado):
         ui = InterfaceFalsa("?", "S")

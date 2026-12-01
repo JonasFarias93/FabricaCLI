@@ -26,8 +26,12 @@ class InterfacePlugin(Protocol):
     """Recursos de tela disponíveis para os plugins (via ``self.ui``)."""
 
     def escolher(self, titulo: str, opcoes: list[tuple[str, str]],
-                 cabecalho: list[str] | None = None) -> str:
-        """Mostra um menu e devolve a chave escolhida (ex.: '1', 'V')."""
+                 cabecalho: list[str] | None = None, *,
+                 com_identidade: bool = False, versao: str | None = None) -> str:
+        """
+        Mostra um menu e devolve a chave escolhida (ex.: '1', 'V').
+        com_identidade: mostra a identidade visual acima do menu (usado pelo menu principal).
+        """
         ...
 
     def mensagem(self, texto: str, tipo: str = "info") -> None:
