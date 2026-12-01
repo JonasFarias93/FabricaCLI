@@ -61,7 +61,8 @@ def test_primeira_execucao_e_execucao_de_plugin(tmp_path):
     assert json.loads((raiz / "config.local.json").read_text()) == {"dados": {"caminho": "../dados"}}
     assert (dados / "contador" / "saida" / "total.txt").read_text() == "0"
     assert "Contador" in proc.stdout
-    assert "FabricaCLI v0.01" in proc.stdout
+    versao = (RAIZ_PROJETO / "VERSION").read_text(encoding="utf-8").strip()
+    assert f"FabricaCLI {versao}" in proc.stdout  # nunca fixar o número: ele muda a cada publicação
     assert "commit" not in proc.stdout.split("Escolha")[0]  # commit fora do menu habitual
     assert "Até logo" in proc.stdout
 

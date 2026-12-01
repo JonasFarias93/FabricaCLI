@@ -44,7 +44,7 @@ Cada atualização, e cada falha de atualização, vira uma linha JSON em **`log
 | Passo da regra | Como |
 |---|---|
 | 1. Implementar a alteração | desenvolvimento normal (branch `dev`) |
-| 2. Testes automatizados | `scripts/publicar_versao.py` roda o pytest; se falhar, nada muda |
+| 2. Testes automatizados | `scripts/publicar_versao.py` roda o pytest **já com a versão nova gravada** (VERSION e CHANGELOG), no estado exato que será publicado; se falhar, desfaz tudo |
 | 3. Atualizar o CHANGELOG | durante o desenvolvimento, registrar cada mudança em `## [Não lançado]`. Na publicação, o script transforma essa seção em `## [vX.YY] - data` e cria um `[Não lançado]` novo; se ela estiver vazia, recusa |
 | 4–5. Definir e registrar a versão | o script grava o `VERSION` |
 | 6. Criar a tag | o script cria a tag anotada |

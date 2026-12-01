@@ -10,6 +10,11 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ## [Não lançado]
 
+### Corrigido
+
+- A verificação automática da `main` falhou na publicação da v0.02 por causa de um teste (`test_main.py`) que fixava o texto "FabricaCLI v0.01". O teste agora lê a versão do `VERSION`. O FabricaCLI v0.02 em si estava correto.
+- `publicar_versao.py` passa a rodar os testes **com a versão nova já gravada** (VERSION e CHANGELOG), antes do commit e da tag. Se falharem, tudo é desfeito e nada é publicado.
+
 ## [v0.02] - 2026-11-30
 
 ### Adicionado

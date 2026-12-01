@@ -186,6 +186,34 @@ class TestPreCondicoes:
             publicar(projeto)
         assert publicar(projeto, permitir_fora_da_main=True)
 
+    def test_testes_rodam_com_a_versao_nova_gravada(self, projeto):
+        vistas = []
+
+        def executor(raiz):
+            vistas.append(((raiz / "VERSION").read_text().strip(),
+                           "## [v0.02] - 2026-12-01" in (raiz / "CHANGELOG.md").read_text()))
+            return True, "ok"
+
+        publicar(projeto, rodar_testes=executor)
+
+        assert vistas == [("v0.02", True)]
+
+    def test_teste_que_depende_da_versao_e_pego_antes_da_tag(self, projeto):
+        """Caso real da v0.02: um teste fixava 'v0.01'."""
+        antes = git(projeto, "rev-parse", "HEAD")
+        changelog_antes = (projeto / "CHANGELOG.md").read_text()
+
+        def teste_com_versao_fixa(raiz):
+            ok = (raiz / "VERSION").read_text().strip() == "v0.01"
+            return ok, "1 failed: esperava FabricaCLI v0.01"
+
+        with pytest.raises(pv.PublicacaoError, match="falharam com a versão v0.02"):
+            publicar(projeto, rodar_testes=teste_com_versao_fixa)
+
+        self._nada_mudou(projeto, antes)
+        assert (projeto / "CHANGELOG.md").read_text() == changelog_antes
+        assert git(projeto, "status", "--porcelain") == ""
+
     def test_testes_falhando_nao_altera_nada(self, projeto):
         antes = git(projeto, "rev-parse", "HEAD")
 

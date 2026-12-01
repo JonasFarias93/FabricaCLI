@@ -3,10 +3,10 @@ Esteira de produção do FabricaCLI (ADR-0004): publica uma nova versão.
 
 Executa, nesta ordem, os passos 2 a 7 da regra de versionamento:
 
-    2. testes automatizados (pytest)           — se falharem, nada é alterado
     3. CHANGELOG.md: usa a seção da versão ou transforma o '[Não lançado]' nela,
        e grava a data
     4-5. define e grava a versão no arquivo VERSION
+    2. testes automatizados (pytest), já com a versão nova — se falharem, tudo é desfeito
     6. cria a tag Git anotada (ex.: v0.02)
     7. publica commit e tag no repositório      — só com --publicar (num único envio)
 
@@ -160,16 +160,28 @@ def publicar(
         raise PublicacaoError("CHANGELOG.md não encontrado.")
     preparar_changelog(changelog.read_text(encoding="utf-8"), versao)  # valida antes dos testes
 
-    # --- 2. testes ------------------------------------------------------------------
-    log("Executando os testes automatizados...")
+    # --- 3 a 5. CHANGELOG e VERSION já com a versão nova ----------------------------
+    arquivo_versao = raiz / ARQUIVO_VERSAO
+    originais = {changelog: changelog.read_text(encoding="utf-8"),
+                 arquivo_versao: arquivo_versao.read_text(encoding="utf-8") if arquivo_versao.exists() else None}
+    datar_changelog(changelog, versao, hoje or date.today())
+    arquivo_versao.write_text(versao + "\n", encoding="utf-8")
+
+    # --- 2. testes, no estado exato que será publicado ---------------------------------
+    # Rodar com a versão nova pega testes que dependem do número da versão (a v0.02
+    # foi publicada com um teste que fixava "v0.01" e a verificação da main falhou).
+    log("Executando os testes automatizados (com a versão nova)...")
     ok, saida = rodar_testes(raiz)
     if not ok:
-        raise PublicacaoError(f"Os testes falharam. Nada foi alterado.\n{saida}")
+        for arquivo, conteudo in originais.items():
+            if conteudo is None:
+                arquivo.unlink(missing_ok=True)
+            else:
+                arquivo.write_text(conteudo, encoding="utf-8")
+        raise PublicacaoError(f"Os testes falharam com a versão {versao}. Nada foi alterado.\n{saida}")
     log(f"Testes: {saida.splitlines()[-1] if saida else 'ok'}")
 
-    # --- 3 a 6. CHANGELOG, VERSION, commit e tag ---------------------------------------
-    datar_changelog(changelog, versao, hoje or date.today())
-    (raiz / ARQUIVO_VERSAO).write_text(versao + "\n", encoding="utf-8")
+    # --- 6. commit e tag -----------------------------------------------------------------
     git(raiz, "add", ARQUIVO_VERSAO, "CHANGELOG.md")
     git(raiz, "commit", "-q", "-m", f"release: {versao}")
     git(raiz, "tag", "-a", versao, "-m", f"FabricaCLI {versao}")

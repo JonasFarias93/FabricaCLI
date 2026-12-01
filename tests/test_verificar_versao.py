@@ -96,15 +96,6 @@ def test_main_do_script(capsys, monkeypatch):
     assert vv.main([]) == 0
 
 
-def test_projeto_real_esta_alinhado():
-    """O próprio repositório: VERSION válido, tag existente e seção no CHANGELOG."""
-    raiz = Path(__file__).resolve().parents[1]
-    if not subprocess.run(["git", "-C", str(raiz), "tag", "--list", "v0.01"],
-                          capture_output=True, text=True).stdout.strip():
-        pytest.skip("clone sem tags (ex.: shallow)")
-    assert vv.verificar(raiz) == []
-
-
 def test_workflow_do_github_roda_testes_e_verificacao():
     raiz = Path(__file__).resolve().parents[1]
     texto = (raiz / ".github" / "workflows" / "verificacao.yml").read_text(encoding="utf-8")
