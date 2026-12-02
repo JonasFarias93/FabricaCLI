@@ -21,11 +21,31 @@ if [ ! -f "$PYTHON" ]; then
     exit 1
 fi
 
+# Pendrive/HD em FAT32 ou exFAT: o FAT não guarda permissão de execução, e a
+# montagem automática (udisks, opção "showexec") deixa o python3 sem o bit x.
+# Nesse caso o Python é iniciado pelo carregador do sistema (ld-linux), que só
+# precisa ler o arquivo, do mesmo jeito que o bash lê o .sh. Assim não é preciso
+# remontar nada. O carregador fica em FABRICA_CARREGADOR para o Python usar o
+# mesmo caminho ao chamar a si mesmo (ex.: pip na atualização).
+CARREGADOR=""
+unset FABRICA_CARREGADOR
 if [ ! -x "$PYTHON" ]; then
-    echo "[FabricaCLI] O Python embutido existe, mas não pode ser executado." >&2
-    echo "O pendrive provavelmente foi montado com 'noexec'. Monte de novo permitindo execução:" >&2
-    echo "    sudo mount -o remount,exec \"\$(df --output=target \"$RAIZ\" | tail -1)\"" >&2
-    exit 1
+    for candidato in ${FABRICA_CARREGADOR_CANDIDATOS:-/lib64/ld-linux-x86-64.so.2 /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 /usr/lib64/ld-linux-x86-64.so.2 /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2}; do
+        if [ -x "$candidato" ] && "$candidato" "$PYTHON" -c "" >/dev/null 2>&1; then
+            CARREGADOR="$candidato"
+            break
+        fi
+    done
+    if [ -z "$CARREGADOR" ]; then
+        echo "[FabricaCLI] O Python embutido existe, mas não pode ser executado." >&2
+        echo "O pendrive foi montado com 'noexec'. Monte de novo permitindo execução:" >&2
+        echo "    DEV=\$(findmnt -no SOURCE -T \"$RAIZ\")" >&2
+        echo "    PONTO=\$(findmnt -no TARGET -T \"$RAIZ\")" >&2
+        echo "    sudo umount \"\$PONTO\" && sudo mkdir -p /mnt/pen && sudo mount -o exec,fmask=0022,dmask=0022 \"\$DEV\" /mnt/pen" >&2
+        echo "Depois rode o FabricaCLI.sh a partir de /mnt/pen. Veja docs/distribuicao.md" >&2
+        exit 1
+    fi
+    export FABRICA_CARREGADOR="$CARREGADOR"
 fi
 
 if ! command -v git >/dev/null 2>&1; then
@@ -34,4 +54,7 @@ if ! command -v git >/dev/null 2>&1; then
 fi
 
 export PYTHONUTF8=1
+if [ -n "$CARREGADOR" ]; then
+    exec "$CARREGADOR" "$PYTHON" "$RAIZ/main.py" "$@"
+fi
 exec "$PYTHON" "$RAIZ/main.py" "$@"

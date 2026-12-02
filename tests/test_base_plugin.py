@@ -209,3 +209,28 @@ class TestInterface:
 
         with pytest.raises(InterfaceNaoDefinidaError):
             _ = b.ui
+
+
+class TestComandoPython:
+
+    def test_sem_carregador_usa_o_python_direto(self, monkeypatch):
+        import sys
+        monkeypatch.delenv("FABRICA_CARREGADOR", raising=False)
+        assert utils.comando_python() == [sys.executable]
+
+    def test_carregador_ignorado_se_o_python_pode_ser_executado(self, monkeypatch, tmp_path):
+        import sys
+        carregador = tmp_path / "ld"
+        carregador.write_text("")
+        monkeypatch.setenv("FABRICA_CARREGADOR", str(carregador))
+        assert utils.comando_python() == [sys.executable]
+
+    def test_python_sem_permissao_usa_o_carregador(self, monkeypatch, tmp_path):
+        python = tmp_path / "python3"
+        python.write_text("")
+        python.chmod(0o644)
+        carregador = tmp_path / "ld"
+        carregador.write_text("")
+        monkeypatch.setattr("sys.executable", str(python))
+        monkeypatch.setenv("FABRICA_CARREGADOR", str(carregador))
+        assert utils.comando_python() == [str(carregador), str(python)]

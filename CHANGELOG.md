@@ -10,6 +10,10 @@ Versões seguem o ADR-0004 (`v<maior>.<menor>`, ex.: v0.01). A data é gravada p
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Pendrive/HD FAT nos PDVs:** o `FabricaCLI.sh` parava em "O Python embutido existe, mas não pode ser executado" mesmo depois de `remount,exec`, porque a montagem automática do FAT (`showexec`) deixa o `python3` sem permissão de execução. Agora o Python é iniciado pelo carregador do sistema (`ld-linux`), sem precisar remontar: basta `sudo bash .../FabricaCLI.sh`, como no `coleta_mac.sh`. O `pip` da atualização passa pelo mesmo carregador (`core.utils.comando_python()`). Para `noexec` de verdade, a mensagem agora mostra o comando que funciona no FAT (`umount` + `mount` com `fmask`).
+
 ### Alterado
 
 - Os inicializadores (`FabricaCLI.sh` e `FabricaCLI.bat`) explicam o motivo de "Python embutido não encontrado": pacote do outro sistema (ex.: pacote Windows rodado no Linux), clone do repositório ou pasta `python` incompleta (inclusive `python.exe` removido pelo antivírus).

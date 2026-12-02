@@ -23,13 +23,13 @@ import os
 import re
 import socket
 import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
 from core.plugin_loader import PluginLoader
+from core.utils import comando_python
 from core.versao import ARQUIVO_VERSAO, VersaoInvalidaError, ler_versao, validar
 
 
@@ -268,7 +268,7 @@ class Updater:
         )
 
         if resultado.dependencias:
-            comando = [sys.executable, "-m", "pip", "install", *resultado.dependencias]
+            comando = [*comando_python(), "-m", "pip", "install", *resultado.dependencias]
             resultado.pip_ok, resultado.pip_saida = self._executar_pip(comando)
 
         return resultado

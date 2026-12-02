@@ -11,7 +11,9 @@ só o consultam, por meio de ``caminho_dados()``. Assim o BasePlugin não
 depende de como a configuração por máquina é lida.
 """
 
+import os
 import platform
+import sys
 from pathlib import Path
 
 
@@ -47,3 +49,18 @@ def limpar_caminho_dados() -> None:
 def sistema_atual() -> str:
     """Nome normalizado do sistema operacional: 'windows', 'linux', 'darwin'..."""
     return platform.system().lower()
+
+
+def comando_python() -> list[str]:
+    """
+    Comando para o FabricaCLI chamar o próprio Python (ex.: ``pip`` na atualização).
+
+    No pendrive/HD em FAT, o ``python3`` embutido fica sem permissão de execução
+    e o ``FabricaCLI.sh`` o inicia pelo carregador do sistema (``ld-linux``),
+    informado em ``FABRICA_CARREGADOR``. Os subprocessos precisam passar pelo
+    mesmo carregador; chamar ``sys.executable`` direto daria "Permission denied".
+    """
+    carregador = os.environ.get("FABRICA_CARREGADOR", "")
+    if carregador and os.path.isfile(carregador) and not os.access(sys.executable, os.X_OK):
+        return [carregador, sys.executable]
+    return [sys.executable]

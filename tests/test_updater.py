@@ -260,6 +260,22 @@ class TestDependencias:
         assert comando[4:] == resultado.dependencias
         assert resultado.pip_ok
 
+    def test_pip_passa_pelo_carregador_quando_python_sem_permissao(self, repos, updater, pip_falso,
+                                                                    monkeypatch, tmp_path):
+        # Pendrive/HD em FAT: o FabricaCLI.sh iniciou o Python pelo ld-linux.
+        python = tmp_path / "python3"
+        python.write_text("")
+        python.chmod(0o644)
+        carregador = tmp_path / "ld-linux-x86-64.so.2"
+        carregador.write_text("")
+        monkeypatch.setattr("sys.executable", str(python))
+        monkeypatch.setenv("FABRICA_CARREGADOR", str(carregador))
+        repos.publicar({"requirements.txt": "rich>=13\n"}, "deps")
+
+        updater.atualizar()
+
+        assert pip_falso.chamadas[0][:4] == [str(carregador), str(python), "-m", "pip"]
+
     def test_requirements_de_plugin_ignorado_nao_entra(self, repos, updater):
         repos.publicar({"plugins/_rascunho/requirements.txt": "pacote_x\n",
                         "plugins/_rascunho/main.py": "x = 1\n"}, "wip")

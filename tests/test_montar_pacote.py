@@ -550,19 +550,64 @@ class TestInicializadorLinux:
         assert 'if exist "%RAIZ%.git\\"' in texto and "clone do repositorio" in texto
         assert "antivirus" in texto
 
-    def test_python_sem_permissao_de_execucao_orienta_sobre_noexec(self, tmp_path):
+    @staticmethod
+    def _python_sem_bit_x(raiz: Path, corpo: str) -> Path:
+        python = raiz / "python" / "bin" / "python3"
+        python.parent.mkdir(parents=True)
+        python.write_text(corpo)
+        python.chmod(0o644)  # como no pendrive FAT montado com "showexec"
+        return python
+
+    @staticmethod
+    def _carregador_falso(pasta: Path, funciona: bool = True) -> Path:
+        # Faz o papel do ld-linux: roda o "binário" (aqui, um script sh) só lendo o arquivo.
+        carregador = pasta / "ld-linux-falso"
+        carregador.write_text('#!/bin/sh\nexec sh "$@"\n' if funciona else "#!/bin/sh\nexit 126\n")
+        carregador.chmod(0o755)
+        return carregador
+
+    def test_python_sem_bit_x_roda_pelo_carregador_sem_remontar(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        python = self._python_sem_bit_x(
+            raiz, 'echo "PYTHON=$0"; echo "ARGS=$*"; echo "CARREGADOR=$FABRICA_CARREGADOR"\n')
+        carregador = self._carregador_falso(tmp_path)
+
+        proc = subprocess.run(["sh", str(sh), "--teste"], capture_output=True, text=True,
+                              env={**os.environ, "FABRICA_CARREGADOR_CANDIDATOS": f"/nao/existe {carregador}"})
+
+        assert proc.returncode == 0, proc.stderr
+        assert f"PYTHON={python}" in proc.stdout
+        assert f"ARGS={raiz / 'main.py'} --teste" in proc.stdout
+        assert f"CARREGADOR={carregador}" in proc.stdout
+        assert "não pode ser executado" not in proc.stderr
+
+    def test_noexec_de_verdade_orienta_a_montar_de_novo(self, tmp_path):
+        raiz = tmp_path / "instalacao"
+        sh = copiar_inicializador(raiz)
+        self._python_sem_bit_x(raiz, "exit 0\n")
+        carregador = self._carregador_falso(tmp_path, funciona=False)
+
+        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True,
+                              env={**os.environ, "FABRICA_CARREGADOR_CANDIDATOS": str(carregador)})
+
+        assert proc.returncode == 1
+        assert "noexec" in proc.stderr and "fmask=0022" in proc.stderr and "umount" in proc.stderr
+        assert "não encontrado" not in proc.stderr
+
+    def test_python_com_bit_x_nao_usa_carregador(self, tmp_path):
         raiz = tmp_path / "instalacao"
         sh = copiar_inicializador(raiz)
         python = raiz / "python" / "bin" / "python3"
         python.parent.mkdir(parents=True)
-        python.write_text("#!/bin/sh\nexit 0\n")
-        python.chmod(0o644)  # como num pendrive montado com noexec
+        python.write_text('#!/bin/sh\necho "CARREGADOR=[$FABRICA_CARREGADOR]"\n')
+        python.chmod(0o755)
 
-        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True)
+        proc = subprocess.run(["sh", str(sh)], capture_output=True, text=True,
+                              env={**os.environ, "FABRICA_CARREGADOR": "/herdado/de/fora"})
 
-        assert proc.returncode == 1
-        assert "noexec" in proc.stderr and "remount,exec" in proc.stderr
-        assert "não encontrado" not in proc.stderr
+        assert proc.returncode == 0, proc.stderr
+        assert "CARREGADOR=[]" in proc.stdout
 
     def test_executa_main_com_o_python_da_propria_pasta_de_qualquer_diretorio(self, tmp_path):
         raiz = tmp_path / "instalacao"

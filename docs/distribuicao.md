@@ -46,7 +46,9 @@ A instalação é feita **uma vez por máquina**. Depois disso, a própria insta
    ```
 3. Na primeira execução, aceite a pasta de dados padrão (Enter): ela fica **no próprio pendrive**, ao lado da instalação. O caminho é salvo como `../dados`, então o pendrive pode ser montado em `/mnt` numa máquina e em `/media/...` em outra que o FabricaCLI continua achando a mesma pasta e o mesmo CSV.
 
-Se aparecer "o pendrive provavelmente foi montado com 'noexec'", o inicializador mostra o comando para montar de novo permitindo execução.
+Não é preciso remontar o pendrive. O FAT não guarda permissão de execução, e a montagem automática do Linux (opção `showexec`) deixa o `python3` embutido sem o bit `x`. Nesse caso o `FabricaCLI.sh` inicia o Python pelo carregador do sistema (`ld-linux-x86-64.so.2`), que só precisa ler o arquivo, do mesmo jeito que o `bash` lê o `.sh`. O FabricaCLI usa o mesmo caminho quando chama o próprio Python (ex.: `pip` na atualização).
+
+Só se a montagem tiver `noexec` de verdade (raro na montagem automática) aparece "foi montado com 'noexec'". Aí o inicializador mostra o comando para desmontar e montar de novo com `exec,fmask=0022,dmask=0022`. Um simples `remount,exec` não basta no FAT, porque a máscara de permissões só muda numa montagem nova.
 
 ### "Python embutido não encontrado"
 
