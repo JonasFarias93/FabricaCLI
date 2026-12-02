@@ -34,7 +34,7 @@ O projeto prioriza:
 
 ## Estado Atual
 
-Versão em validação: **v0.01 — Foundation** (arquivo `VERSION`; regra no ADR-0004).
+Versão publicada: **v0.03** (arquivo `VERSION`; regra no ADR-0004). Roda nos PDVs direto do pendrive/HD, montado do jeito automático: `sudo bash /caminho/FabricaCLI/FabricaCLI.sh`.
 
 Nesta etapa estão sendo definidos:
 
@@ -68,7 +68,7 @@ python scripts/verificar_versao.py     # versão alinhada com as tags? (o GitHub
 
 > **Clone de desenvolvimento na `dev`:** o `config.json` atualiza da `main`. Para usar o `[A] Atualizar Sistema` no clone, crie um `config.local.json` com `{"atualizacao": {"branch": "dev"}}`. Sem isso, o updater bloqueia a atualização, para não trocar o conteúdo da sua `dev` pelo da `main`.
 
-Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`.
+Na primeira execução, o FabricaCLI pergunta onde guardar a pasta `dados/` (entradas e saídas dos plugins, fora do Git). Para criar plugins, veja `plugins/README.md`, inclusive o **padrão obrigatório para rodar do pendrive/HD**.
 
 ### Publicar uma versão (esteira de produção — ADR-0004)
 

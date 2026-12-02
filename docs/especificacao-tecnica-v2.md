@@ -315,6 +315,16 @@ plugins/
     └── requirements.txt     ← dependências extras (ex: PyPDF2>=4.0,<5.0)
 ```
 
+### Padrão obrigatório para rodar do pendrive/HD (FAT)
+
+Todo plugin precisa funcionar no pendrive/HD FAT montado automaticamente nos PDVs, onde nenhum arquivo tem permissão de execução (ADR-0003, seção 7). Por isso:
+
+- **O próprio Python** é chamado com `core.utils.comando_python()`, nunca com `sys.executable` direto. No FAT, o `FabricaCLI.sh` inicia o Python pelo carregador do sistema (`ld-linux`), e os subprocessos precisam passar pelo mesmo caminho.
+- **Scripts e programas da pasta do plugin** são chamados pelo interpretador (`bash script.sh`), nunca direto (`./script.sh`).
+- Dados só em `pasta_saida`/`caminho_dados()`; nomes sem colisão de maiúsculas e sem links simbólicos; interação por `self.ui`.
+
+Regras completas e exemplos: `plugins/README.md`. Verificação automática: `tests/test_padrao_plugins.py`.
+
 ### Documentação obrigatória (README.md) — mantida da v1
 
 - Objetivo

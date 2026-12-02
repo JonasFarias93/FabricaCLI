@@ -1,6 +1,12 @@
 # Roadmap
 
-## v0.02 — em desenvolvimento
+## v0.03 — pendrive FAT nos PDVs
+
+- [x] Python embutido roda no pendrive/HD FAT montado automaticamente, sem remontar (validado no PDV em 02/12/2026)
+- [x] `pip` da atualização pelo mesmo caminho (`core.utils.comando_python()`)
+- [x] Padrão obrigatório de plugins para rodar do pendrive, com verificação automática
+
+## v0.02 — publicada em 30/11/2026
 
 Pendências da v0.01, já resolvidas na `dev`:
 

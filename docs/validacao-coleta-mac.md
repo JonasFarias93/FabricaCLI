@@ -21,6 +21,7 @@ tar --no-same-owner --no-same-permissions -xzf ~/fabrica-teste/FabricaCLI-*-linu
 
 `sudo bash /caminho/do/pendrive/FabricaCLI/FabricaCLI.sh`
 
+- [ ] Abre com o pendrive montado **do jeito automático**, sem remontar (FAT sem bit de execução, v0.03)
 - [ ] O menu abre e mostra "Coleta de MAC"
 - [ ] **[1] Coletar** num PDV **com Wi-Fi ligado**: coleta a placa com fio e avisa "Wi-Fi ignorado"
 - [ ] O leitor de código de barras lê o QR da tela e preenche o MAC sem `:`

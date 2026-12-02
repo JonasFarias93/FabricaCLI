@@ -90,6 +90,14 @@ Decisões:
 - **`.tar.gz` em vez de `.zip`**, porque preserva permissões de execução e links simbólicos. Por isso o pacote Linux só pode ser montado no Linux ou no WSL.
 - Validado com uma montagem real e execução de ponta a ponta no Linux: primeira execução, plugin carregado da própria pasta, 🔔 e atualização com o pip do Python portátil.
 
+**Adendo de 02/12/2026 — pendrive/HD FAT sem permissão de execução.** No PDV, o HD FAT montado automaticamente (opção `showexec` do udisks) deixava o `python/bin/python3` sem o bit `x`. O `remount,exec` não resolve, porque a máscara de permissões do FAT só muda numa montagem nova; seria preciso desmontar e montar de novo em cada máquina, várias vezes por dia. Decisões:
+
+- O `FabricaCLI.sh` testa o bit `x`. Sem ele, inicia o Python pelo carregador do sistema (`/lib64/ld-linux-x86-64.so.2`), que só precisa **ler** o arquivo, como o `bash` lê o `.sh`. O carregador usado fica em `FABRICA_CARREGADOR`.
+- Tudo o que chama o próprio Python (o `pip` do updater e os plugins) usa `core.utils.comando_python()`, que acrescenta o carregador quando necessário.
+- Só com `noexec` de verdade o carregador também falha. Aí o inicializador mostra o comando de `umount` + `mount` com `exec,fmask=0022,dmask=0022`.
+- Os plugins seguem o mesmo padrão (especificação, seção 3), verificado por `tests/test_padrao_plugins.py`.
+- Validado no PDV com o HD montado automaticamente, sem remontar.
+
 ## Alternativas consideradas
 
 - **Versionar `python/` no repositório:** a instalação seria um simples clone, mas o repositório ficaria com dezenas de MB de binários para sempre. Também foi descartada porque o clone exigiria Git na máquina, justamente o que ela não tem.
